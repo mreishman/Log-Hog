@@ -6,6 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+const logFixtureRoot = '/var/www/logs/loghog-fixtures';
+const webLogTab = (logFixtureRoot + '/web.log').replace(/[^a-z0-9]/g, '');
+const workerLogTab = (logFixtureRoot + '/nested/worker.log').replace(/[^a-z0-9]/g, '');
+
 const browserPath = process.env.LOGHOG_CHROME || (process.platform === 'win32'
     ? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
     : process.platform === 'darwin'
@@ -104,7 +108,7 @@ try {
     async function toggleModules() {
         await send('Runtime.enable');
         if (process.argv[4] === 'modules') {
-            await waitFor(() => visible('tmploghogfixturesweblog'), 'dashboard before module changes');
+            await waitFor(() => visible(webLogTab), 'dashboard before module changes');
         } else {
             await waitFor(() => visible('mainContent'), 'dashboard with all modules disabled');
         }
@@ -154,7 +158,7 @@ try {
         }
 
         const logTabs = await waitFor(async () => {
-            if (await visible('tmploghogfixturesweblog')) return 'present';
+            if (await visible(webLogTab)) return 'present';
             if (applicationMessages.some(message => String(message).includes('showFileFromFilter is not defined'))) {
                 return 'LH-007';
             }
@@ -173,15 +177,15 @@ try {
     }
 
     async function testDashboard() {
-        await waitFor(() => visible('tmploghogfixturesweblog'), 'web log tab after dashboard initialization');
-        await click('tmploghogfixturesweblog');
+        await waitFor(() => visible(webLogTab), 'web log tab after dashboard initialization');
+        await click(webLogTab);
         await waitFor(() => textVisible('WARN queue slowdown'), 'web log content');
-        await click('tmploghogfixturesnestedworkerlog');
+        await click(workerLogTab);
         await waitFor(() => textVisible('INFO worker ready'), 'nested worker log content');
         assert.deepEqual(await evaluate('jsonDecodeTry(\'{"source":"fixture"}\')'), { source: 'fixture' });
         assert.equal(await evaluate('jsonDecodeTry("malformed")'), false);
 
-        await click('tmploghogfixturesweblog');
+        await click(webLogTab);
         await click('showFilterTopBarButton');
         await waitFor(() => visible('searchFieldInput'), 'filter input');
         await evaluate('document.querySelector("#searchFieldInput").focus()');
@@ -206,7 +210,7 @@ try {
 
         await click('oneLog');
         execFileSync('docker', ['exec', '-u', 'www-data', process.argv[3], 'sh', '-c',
-            'echo "INFO combined fixture update" >> /tmp/loghog-fixtures/nested/worker.log']);
+            'echo "INFO combined fixture update" >> /var/www/logs/loghog-fixtures/nested/worker.log']);
         await waitFor(() => textVisible('INFO combined fixture update'), 'new entry in the combined log');
         await click('menuImage');
         await click('mainMenuAbout');
@@ -233,7 +237,7 @@ try {
             { name: 'Ocean', background: 'rgb(15, 15, 40)' },
         ];
         async function expectDashboard(theme) {
-            await waitFor(() => visible('tmploghogfixturesweblog'), 'dashboard log tab');
+            await waitFor(() => visible(webLogTab), 'dashboard log tab');
             assert.equal(await evaluate('getComputedStyle(document.body).backgroundColor'), theme.background);
             for (const asset of ['template/theme.css', 'img/Gear.png']) {
                 execFileSync('docker', ['exec', process.argv[3], 'cmp',
@@ -360,8 +364,8 @@ try {
                 const edit = await evaluate(`(() => {
                     const form = document.getElementById(${JSON.stringify(section.form)});
                     const special = {
-                        settingsMainWatch: ['watchListKey1Location', '/tmp/loghog-fixtures/nested'],
-                        settingsInitialLoadLayoutVars: ['logLoad1x1-0-A', '/tmp/loghog-fixtures/web.log'],
+                        settingsMainWatch: ['watchListKey1Location', '/var/www/logs/loghog-fixtures/nested'],
+                        settingsInitialLoadLayoutVars: ['logLoad1x1-0-A', '/var/www/logs/loghog-fixtures/web.log'],
                         // Keep the Timestamp and Linked Files menus available to the next case.
                         settingsLogFormatVars: ['logFormatPhpHideExtra', 'true'],
                         modules: ['rightClickMenuEnable', 'false'],
@@ -455,7 +459,7 @@ try {
 
     async function testBackgroundPolling(autoPause) {
         await send('Network.enable');
-        await click('tmploghogfixturesweblog');
+        await click(webLogTab);
         await waitFor(() => textVisible('INFO dashboard request'), 'initial log contents');
         assert.equal(await evaluate('pauseOnNotFocus'), String(autoPause));
         assert.equal(await evaluate('document.visibilityState'), 'visible');
@@ -470,7 +474,7 @@ try {
             const before = pollRequests;
             const marker = 'INFO written while tab was in background';
             execFileSync('docker', ['exec', '-u', 'www-data', process.argv[3], 'sh', '-ec',
-                'printf "%s\\n" "$1" >> /tmp/loghog-fixtures/web.log', 'fixture', marker]);
+                'printf "%s\\n" "$1" >> /var/www/logs/loghog-fixtures/web.log', 'fixture', marker]);
             if (autoPause) {
                 await delay(2200);
                 assert.equal(await evaluate('document.visibilityState'), 'hidden');
@@ -493,7 +497,7 @@ try {
     }
 
     async function testLogLifecycle() {
-        const root = '/tmp/loghog-fixtures';
+        const root = logFixtureRoot;
         const direct = root + '/nested/direct.log';
         const folderLog = root + '/web.log';
         const directLate = root + '/nested/late.log';

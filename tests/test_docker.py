@@ -17,7 +17,7 @@ from pathlib import Path
 
 IMAGE = os.environ.get("LOGHOG_TEST_IMAGE", "loghog:test")
 POST_DIR = "/core/php/post/"
-LOG_PATH = "/tmp/loghog-fixture.log"
+LOG_PATH = "/var/www/logs/loghog-fixture.log"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -63,6 +63,7 @@ class DockerTests(unittest.TestCase):
             "-v", f"{self.history_volume}:/var/www/html/tmp", IMAGE,
             *(("apache2-foreground", "-D", "LOGHOG_AUTH") if authenticated else ()),
         )
+        docker("exec", self.name, "install", "-d", "-o", "www-data", "-g", "www-data", "/var/www/logs")
         self.base_url = "http://" + docker("port", self.name, "80/tcp")
         handlers = [urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())]
         if authenticated:
@@ -161,7 +162,7 @@ class DockerTests(unittest.TestCase):
             input_text="""<?php
 require 'core/conf/config.php';
 $config = json_decode(file_get_contents('local/profiles/default/conf/config.json'), true);
-$path = '/tmp/loghog-fixture.log';
+$path = '/var/www/logs/loghog-fixture.log';
 file_put_contents($path, 'INFO sample log line'.chr(10));
 $config['watchList'] = ['Fixture' => array_replace(
     $defaultConfig['watchList']['HHVM'], ['Location' => $path, 'Name' => 'Fixture']
@@ -192,7 +193,7 @@ file_put_contents('local/profiles/default/conf/config.json', json_encode($config
 
     def install_fixtures(self, key):
         self.php("""<?php
-$root = '/tmp/loghog-fixtures';
+$root = '/var/www/logs/loghog-fixtures';
 mkdir($root.'/nested', 0777, true);
 file_put_contents($root.'/web.log', implode(chr(10), [
     'INFO dashboard request', 'WARN queue slowdown', 'INFO request complete', '',
@@ -204,7 +205,7 @@ file_put_contents($root.'/empty.log', '');
         folder = {
             "AlertEnabled": "true", "AutoDeleteFiles": "", "ExcludeTrim": "false",
             "FileInformation": "{}", "FileType": "folder", "GrepFilter": "",
-            "Group": "", "Location": "/tmp/loghog-fixtures", "Name": "",
+            "Group": "", "Location": "/var/www/logs/loghog-fixtures", "Name": "",
             "Pattern": "[.]log$", "Recursive": "true", "SaveGroup": "false",
         }
         fields = {"watchListKey1" + name: value for name, value in folder.items()}
@@ -220,7 +221,7 @@ file_put_contents($root.'/empty.log', '');
     def test_folders_polling_and_log_actions(self):
         key = self.complete_setup()
         self.install_fixtures(key)
-        root = "/tmp/loghog-fixtures"
+        root = "/var/www/logs/loghog-fixtures"
         web = root + "/web.log"
         worker = root + "/nested/worker.log"
         self.assertEqual(self.post(POST_DIR + "getFileFolderList.php", key)["Example folder"]["Location"], root)
@@ -250,6 +251,41 @@ file_put_contents($root.'/empty.log', '');
         self.assertEqual(int(self.post(POST_DIR + "pollCheck.php", key)[web]["size"]), 0)
         self.assertEqual(self.post(POST_DIR + "clearLog.php", key, file=web, type="deleteLog")["actionSuccess"], "true")
         self.assertNotIn(web, self.post(POST_DIR + "pollCheck.php", key))
+
+    def test_log_access_stays_within_approved_directories(self):
+        key = self.complete_setup()
+        self.install_fixtures(key)
+        root = "/var/www/logs/loghog-fixtures"
+        docker("exec", self.name, "install", "-d", "-o", "www-data", "-g", "www-data", "/var/www/logs-other")
+        self.php("""<?php
+$root = '/var/www/logs/loghog-fixtures';
+$outside = '/var/www/logs-other';
+file_put_contents($outside.'/private.log', 'outside fixture');
+symlink($outside.'/private.log', $root.'/outside.log');
+symlink($outside, $root.'/outside-folder');
+symlink($root.'/web.log', $root.'/inside.log');
+file_put_contents($root.'/report.log', 'PHP error in '.$outside.'/private.log on line 1'.chr(10));
+""")
+        virtual = self.post(POST_DIR + "getFileFolderData.php", key, currentFolder="/")
+        self.assertEqual(list(virtual["data"]), ["/var/www/logs"])
+        folder = self.post(POST_DIR + "getFileFolderData.php", key, currentFolder=root, filter="[.]log$", recursive="true")
+        self.assertIn(root + "/inside.log", folder["data"])
+        self.assertNotIn(root + "/outside-folder", folder["data"])
+        logs = self.post(POST_DIR + "pollCheck.php", key)
+        self.assertIn(root + "/inside.log", logs)
+        for path in ("/var/www/logs-other/private.log", root + "/outside.log", root + "/outside-folder/private.log"):
+            with self.subTest(path=path):
+                self.assertNotIn(path, folder["data"])
+                self.assertNotIn(path, logs)
+                self.assertEqual(self.post(POST_DIR + "getFileFolderData.php", key, currentFolder=path)["type"], "none")
+                fields = {f"arrayToUpdate[{path}][ExcludeTrim]": "true", f"arrayToUpdate[{path}][GrepFilter]": ""}
+                self.assertEqual(self.post(POST_DIR + "poll.php", key, **fields)[path]["log"], "Error - File does not exist")
+                self.assertEqual(self.post(POST_DIR + "clearLog.php", key, file=path, type="clearLog")["fileFound"], "false")
+        report = root + "/report.log"
+        fields = {f"arrayToUpdate[{report}][ExcludeTrim]": "true", f"arrayToUpdate[{report}][GrepFilter]": ""}
+        preview = self.post(POST_DIR + "poll.php", key, **fields)[report]["fileData"]
+        self.assertEqual([item["fileData"] for item in preview.values()], ["Error - File Not Found"])
+        self.assertEqual(self.php("<?php echo file_get_contents('/var/www/logs-other/private.log');"), "outside fixture")
 
     def test_settings_backup_restore_and_global_options(self):
         key = self.complete_setup()
@@ -322,7 +358,7 @@ $file = 'local/profiles/default/conf/config.json';
 $config = json_decode(file_get_contents($file), true);
 $config['watchList']['Example folder']['Recursive'] = 'false';
 $config['watchList']['Worker'] = array_replace($defaultConfig['watchList']['HHVM'], [
-    'Location' => '/tmp/loghog-fixtures/nested/worker.log', 'Name' => 'Worker',
+    'Location' => '/var/www/logs/loghog-fixtures/nested/worker.log', 'Name' => 'Worker',
 ]);
 file_put_contents($file, json_encode($config));
 """)
@@ -393,7 +429,7 @@ file_put_contents($file, json_encode($config));
 require 'core/conf/config.php';
 $file = 'local/profiles/default/conf/config.json';
 $config = json_decode(file_get_contents($file), true);
-$root = '/tmp/loghog-fixtures';
+$root = '/var/www/logs/loghog-fixtures';
 $config['watchList']['Example folder']['Recursive'] = 'false';
 $config['notificationNewLog'] = 'false';
 $config['notificationNewLine'] = 'false';
@@ -453,7 +489,7 @@ file_put_contents($file, json_encode($config));
     def test_watch_entry_grep_filters_log_lines(self):
         key = self.complete_setup()
         self.install_fixtures(key)
-        web = "/tmp/loghog-fixtures/web.log"
+        web = "/var/www/logs/loghog-fixtures/web.log"
         fields = {f"arrayToUpdate[{web}][ExcludeTrim]": "true",
                   f"arrayToUpdate[{web}][GrepFilter]": "WARN",
                   f"arrayToUpdate[{web}][sliceSize]": "20"}
@@ -498,21 +534,19 @@ file_put_contents($file, json_encode($config));
     def test_recursive_poll_reports_nested_log(self):
         key = self.complete_setup()
         self.install_fixtures(key)
-        root = "/tmp/loghog-fixtures"
+        root = "/var/www/logs/loghog-fixtures"
         worker = root + "/nested/worker.log"
         late = root + "/nested/new/late.log"
         before = self.post(POST_DIR + "pollCheck.php", key)
         self.assertIn(root + "/web.log", before)
         self.assertNotIn(late, before)
         self.php("""<?php
-$root = '/tmp/loghog-fixtures/nested';
+$root = '/var/www/logs/loghog-fixtures/nested';
 file_put_contents($root.'/worker.log', 'update'.chr(10), FILE_APPEND);
 mkdir($root.'/new');
 file_put_contents($root.'/new/late.log', 'new nested fixture'.chr(10));
 """)
         after = self.post(POST_DIR + "pollCheck.php", key)
-        if "18" in before and "25" in after and "19" in after and worker not in after and late not in after:
-            self.skipTest("Known bug LH-002: recursive polling omits appended and newly created nested logs")
         self.assertEqual(int(after[worker]["size"]), int(before[worker]["size"]) + 7)
         self.assertEqual(int(after[late]["size"]), 19)
 
@@ -572,9 +606,8 @@ try {
                     self.assertEqual(error.exception.code, status)
 
 
-class KnownBugTests(unittest.TestCase):
+class ShellModeTests(unittest.TestCase):
     def test_shell_mode_can_measure_paths_containing_spaces(self):
-        # Keep Docker and PHP execution errors outside the expected-failure assertion.
         actual = docker(
             "run", "--rm", "-i", IMAGE, "php",
             input_text="""<?php
@@ -585,6 +618,4 @@ file_put_contents($path, 'sample');
 echo (new poll())->getFileSize($path, 'shellOnly');
 """,
         )
-        if actual == "":
-            self.skipTest("Known bug LH-001: shell-only file size fails for paths with spaces")
         self.assertEqual(actual, "6")

@@ -117,6 +117,10 @@ Reuse the same host data folders when replacing the container. The Apache user (
 
 ### Watch multiple host folders
 
+Log-Hog only browses, reads, and modifies logs inside approved directories. The default is `/var/www/logs` inside the container. Mount each log folder beneath that directory and update any watch list entries or linked-file path mappings that point elsewhere. Keep log mounts read-only unless you use Log-Hog to clear, trim, or delete logs.
+
+If you mount logs elsewhere, set `LOGHOG_LOG_ROOTS` to the approved container paths. For Docker, separate multiple paths with colons, for example `LOGHOG_LOG_ROOTS=/var/www/logs:/srv/worker-logs`. The file picker starts with these roots, and symlinks cannot make it read files outside them.
+
 If your logs share a parent folder, mount that parent once using `LOGHOG_LOG_DIR`, then add its subfolders to the watch list. For logs in separate locations, replace the default log mount under `services.loghog.volumes` with one bind mount per host folder. Keep both named volume entries and their declarations at the bottom of the file.
 
 Replace the two example `source` values with existing host folders. Use paths such as `/home/me/logs/nginx` on Ubuntu, `/Users/me/logs/nginx` on macOS, `/mnt/c/Logs/nginx` in WSL, or `C:/Logs/nginx` in PowerShell.

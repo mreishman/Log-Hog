@@ -4,6 +4,8 @@ services:
     image: loghog:local
     ports:
       - "127.0.0.1:1337:80"
+    environment:
+      LOGHOG_LOG_ROOTS: "${LOGHOG_LOG_ROOTS-/var/www/logs}"
     volumes:
       - loghog-local:/var/www/html/local
       - loghog-history:/var/www/html/tmp
