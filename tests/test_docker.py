@@ -1,5 +1,6 @@
 """HTTP smoke tests and regression checks against the built Log-Hog image."""
 
+import http.client
 import http.cookiejar
 import json
 import os
@@ -55,15 +56,24 @@ class DockerTests(unittest.TestCase):
         if containers:
             docker("rm", "-f", self.name)
 
-    def start_container(self):
+    def start_container(self, authenticated=False):
         docker(
             "run", "-d", "--name", self.name, "-p", "127.0.0.1::80",
             "-v", f"{self.local_volume}:/var/www/html/local",
             "-v", f"{self.history_volume}:/var/www/html/tmp", IMAGE,
+            *(("apache2-foreground", "-D", "LOGHOG_AUTH") if authenticated else ()),
         )
         self.base_url = "http://" + docker("port", self.name, "80/tcp")
+        handlers = [urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())]
+        if authenticated:
+            docker("exec", self.name, "mkdir", "-p", "/run/loghog")
+            docker("exec", "-i", self.name, "htpasswd", "-ciB", "/run/loghog/htpasswd", "test-admin",
+                   input_text="test-password\n")
+            passwords = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+            passwords.add_password(None, self.base_url, "test-admin", "test-password")
+            handlers.append(urllib.request.HTTPBasicAuthHandler(passwords))
         self.browser = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+            *handlers
         )
         for _ in range(40):
             try:
@@ -72,6 +82,44 @@ class DockerTests(unittest.TestCase):
             except OSError:
                 time.sleep(0.25)
         self.fail("Apache did not start:\n" + docker("logs", self.name))
+
+    def test_apache_authentication_covers_pages_assets_and_api(self):
+        self.remove_container()
+        self.start_container(authenticated=True)
+        for path in ("/", "/core/js/jquery.js", POST_DIR + "poll.php", "/setup/updateSetupCheck.php"):
+            with self.subTest(path=path):
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(self.base_url + path, timeout=3)
+                error.exception.close()
+                self.assertEqual(error.exception.code, 401)
+        self.complete_setup()
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request("/local/conf/globalConfig.json")
+        error.exception.close()
+        self.assertEqual(error.exception.code, 403)
+
+    def test_upgrade_requests_require_the_session_form_key(self):
+        key = self.complete_setup()
+        self.assertRegex(key, r"\A[0-9a-f]{64}\Z")
+        for script in ("upgradeConfig-5.php", "upgradeLayout-1.php"):
+            with self.subTest(script=script):
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    self.request("/core/php/upgradeScript/" + script, {"version": "5"})
+                self.assertEqual(error.exception.code, 403)
+                error.exception.close()
+        _, result = self.request(POST_DIR + "checkVersionOfConfig.php", {"form_key": key, "version": "5"})
+        self.assertIs(json.loads(result), True)
+
+    def test_setup_redirect_preserves_the_request_origin(self):
+        connection = http.client.HTTPConnection(urllib.parse.urlsplit(self.base_url).netloc, timeout=3)
+        self.addCleanup(connection.close)
+        connection.request("GET", "/")
+        with connection.getresponse() as response:
+            self.assertEqual(response.status, 302)
+            self.assertEqual(response.getheader("Location"), "setup/welcome.php")
+            cookie = response.getheader("Set-Cookie").lower()
+            self.assertIn("httponly", cookie)
+            self.assertIn("samesite=lax", cookie)
 
     def request(self, path, fields=None):
         data = urllib.parse.urlencode(fields).encode() if fields is not None else None

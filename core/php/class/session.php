@@ -15,9 +15,6 @@ class session extends Core
     // THE only instance of the class
     private static $instance;
 
-    //Here we store the old form key (more info at step 4)
-    private $old_formKey;
-
     /**
     *    Returns THE instance of 'Session'.
     *    The session is automatically initialized if it wasn't.
@@ -56,8 +53,12 @@ class session extends Core
             }
             ini_set('session.save_path', $sessionDir);
             
-            $this->sessionState = session_start();
-            if(!$this->__isset("form_key"))
+            $this->sessionState = session_start([
+                'use_strict_mode' => 1,
+                'cookie_httponly' => 1,
+                'cookie_samesite' => 'Lax',
+            ]);
+            if ($this->sessionState && !preg_match('/\A[0-9a-f]{64}\z/', $this->outputKey() ?? ''))
             {
                 $this->resetFormKey();
             }
@@ -182,17 +183,9 @@ class session extends Core
         return FALSE;
     }
 
-    //Function to generate the form key
-    private function generateKey()
-    {
-        $ip = $_SERVER['REMOTE_ADDR'];
-        $uniqid = uniqid(mt_rand(), true);
-        return md5($ip . $uniqid);
-    }
-
     public function resetFormKey()
     {
-        $this->__set("form_key",$this->generateKey());
+        $this->__set("form_key", bin2hex(random_bytes(32)));
     }
 
     public function outputKey()
@@ -209,29 +202,11 @@ class session extends Core
         return "var formKey = \"".$this->outputKey()."\";";
     }
 
-    //Function that validated the form key POST data
     public function validate()
     {
-        //We use the old formKey and not the new generated version
-        $formKey = false;
-        if(isset($_POST["form_key"]))
-        {
-            $formKey = $_Post["form_key"];
-        }
-        elseif(isset($_POST["formKey"]))
-        {
-            $formKey = $_POST["formKey"];
-        }
-        if($formKey !== false && $formKey == $this->outputKey())
-        {
-            //The key is valid, return true.
-            return true;
-        }
-        else
-        {
-            //The key is invalid, return false.
-            return false;
-        }
+        $formKey = $_POST["form_key"] ?? $_POST["formKey"] ?? null;
+        $expected = $this->outputKey();
+        return is_string($formKey) && is_string($expected) && hash_equals($expected, $formKey);
     }
 
     public function returnCurrentSelectedTheme()

@@ -2,7 +2,19 @@
 
 class upgrade extends core
 {
-	protected $session = null;
+	protected $session;
+
+	public function __construct()
+	{
+		require_once __DIR__.'/session.php';
+		$this->session = new session();
+		if (!$this->session->startSession() || !$this->session->validate())
+		{
+			http_response_code(403);
+			echo json_encode(array('error' => 18));
+			exit();
+		}
+	}
 
 	function upgradeConfig($newSaveStuff = array())
 	{
@@ -13,11 +25,6 @@ class upgrade extends core
 			);
 		}
 		$baseBaseUrl = $this->baseURL();
-		if($this->session === null)
-		{
-			include($baseBaseUrl.'core/php/class/session.php');
-			$this->session = new session();
-		}
 		$baseUrl = $baseBaseUrl."local/";
 		$currentSelectedTheme = $this->session->returnCurrentSelectedTheme();
 		$baseUrl .= $currentSelectedTheme."/";
@@ -32,6 +39,7 @@ class upgrade extends core
 		{
 			$themeDefaultSettings = settingsData::read($baseBaseUrl.'core/Themes/'.$currentTheme."/defaultSetting.json", 'themeDefaultSettings');
 		}
+		$session = $this->session;
 		include($baseBaseUrl.'core/php/loadVars.php');
 
 		$fileName = ''.$baseUrl.'conf/config.json';
@@ -67,11 +75,6 @@ class upgrade extends core
 	public function globalConfig($newSaveStuff = array()) {
 
 		$baseBaseUrl = $this->baseURL();
-		if($this->session === null)
-		{
-			include($baseBaseUrl.'core/php/class/session.php');
-			$this->session = new session();
-		}
 		$globalConfig = array();
 		if(settingsData::exists($baseBaseUrl .'local/conf/globalConfig.json'))
 		{
@@ -99,6 +102,7 @@ class upgrade extends core
 		{
 			$themeDefaultSettings = settingsData::read($baseBaseUrl.'core/Themes/'.$currentTheme."/defaultSetting.json", 'themeDefaultSettings');
 		}
+		$session = $this->session;
 		include($baseBaseUrl.'core/php/loadVars.php');
 
 		$fileName = $baseBaseUrl .'local/conf/globalConfig.json';
@@ -124,12 +128,6 @@ class upgrade extends core
 
 	public function getCurrentSelectedTheme()
 	{
-		if($this->session === null)
-		{
-			$baseBaseUrl = $this->baseURL();
-			include($baseBaseUrl.'core/php/class/session.php');
-			$this->session = new session();
-		}
 		return $this->session->returnCurrentSelectedThemeAjax();
 	}
 }
