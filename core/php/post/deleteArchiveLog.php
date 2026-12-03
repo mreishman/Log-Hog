@@ -13,33 +13,30 @@ if(!$session->validate())
 	echo json_encode(array("error" => 18));
 	exit();
 }
-$dirType = $_POST['type'];
-$actionType = $_POST['actionType'] ?? "single";
-$folder = "loghogBackupArchiveLogs";
-if($dirType !== "archive")
-{
-	$folder = "loghogBackupHistoryLogs";
+require_once __DIR__.'/../class/logArchive.php';
+$type = logArchive::type($_POST['type'] ?? null);
+if ($type === null) {
+    echo json_encode(['error' => 1074]);
+    exit;
 }
-
-if ($actionType === "single")
-{
-	$fileName = $_POST['file'];
-	unlink("../../../tmp/".$folder."/".$fileName);
+$directory = logArchive::directory($type);
+$action = $_POST['actionType'] ?? 'single';
+if ($directory === null || !in_array($action, ['single', 'all'], true)) {
+    echo json_encode(['error' => 1074]);
+    exit;
 }
-else
-{
-	$scannedDir = scandir("../../../tmp/".$folder."/");
-	if(!is_array($scannedDir))
-	{
-		$scannedDir = array($scannedDir);
-	}
-	$files = array_diff($scannedDir, array('..', '.','placeholder.txt'));
-	foreach ($files as $file)
-	{
-		if(is_file($file))
-		{
-			unlink($file);
-		}
-	}
+try {
+    $lock = logArchive::lock($directory);
+    try {
+        $targets = $action === 'all' ? logArchive::names($directory) : [$_POST['file'] ?? null];
+        $success = true;
+        foreach ($targets as $name) {
+            $success = logArchive::delete($directory, $name) && $success;
+        }
+        echo json_encode($success ? true : ['error' => 1074]);
+    } finally {
+        fclose($lock);
+    }
+} catch (RuntimeException $error) {
+    echo json_encode(['error' => 1073]);
 }
-echo json_encode(true);

@@ -321,6 +321,38 @@ file_put_contents($root.'/report.log', 'PHP error in '.$outside.'/private.log on
                 self.post(POST_DIR + "deleteArchiveLog.php", key, type=kind, file=filename)
                 self.assertEqual(self.post(POST_DIR + "getListOfTmpLogs.php", key, type=kind), [])
 
+    def test_saved_logs_use_fixed_storage_and_data_only_reads(self):
+        key = self.complete_setup()
+        self.php("""<?php
+$dir = 'tmp/loghogBackupHistoryLogs/';
+file_put_contents('tmp/BackupUnrelated.json', '"outside fixture"');
+symlink('../BackupUnrelated.json', $dir.'BackupOutside.json');
+file_put_contents($dir.'BackupLegacy.php-2020-01-01-00-00-00',
+    '<?php $logData = '.json_encode('Log at /var/log/demo.log').'; ?>');
+file_put_contents($dir.'BackupExpression.php', '<?php $logData = "one" . "two";');
+""")
+        self.assertIn("error", self.post(POST_DIR + "saveTmpVersionOfLog.php", key,
+                                       subFolder="tmp/", key="demo", log="test"))
+        self.assertNotIn("BackupOutside.json", self.post(POST_DIR + "getListOfTmpLogs.php", key, type="history"))
+        for endpoint in ("getTmpVersionOfLog.php", "deleteArchiveLog.php"):
+            for name in ("BackupOutside.json", "../BackupUnrelated.json"):
+                with self.subTest(endpoint=endpoint, name=name):
+                    self.assertIn("error", self.post(POST_DIR + endpoint, key, type="history", file=name))
+        self.assertEqual(self.post(POST_DIR + "getTmpVersionOfLog.php", key, type="history",
+                                   file="BackupLegacy.php-2020-01-01-00-00-00"), "Log at /var/log/demo.log")
+        self.assertIn("error", self.post(POST_DIR + "getTmpVersionOfLog.php", key, type="history",
+                                       file="BackupExpression.php"))
+        for marker in ("first", "second", "third"):
+            self.assertIs(self.post(POST_DIR + "saveTmpVersionOfLog.php", key, type="history",
+                                    key="retention", log=marker), True)
+        saved = self.post(POST_DIR + "getListOfTmpLogs.php", key, type="history")
+        kept = [self.post(POST_DIR + "getTmpVersionOfLog.php", key, type="history", file=name)
+                for name in saved if name.startswith("Backupretention.json-")]
+        self.assertEqual(kept, ["second", "third"])
+        self.assertIs(self.post(POST_DIR + "deleteArchiveLog.php", key, type="history", actionType="all"), True)
+        self.assertEqual(self.post(POST_DIR + "getListOfTmpLogs.php", key, type="history"), [])
+        self.assertEqual(self.php("<?php echo file_get_contents('tmp/BackupUnrelated.json');"), '"outside fixture"')
+
     def test_custom_theme_lifecycle(self):
         key = self.complete_setup()
         endpoint = POST_DIR + "customThemeFiles.php"
