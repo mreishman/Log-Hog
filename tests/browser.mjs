@@ -15,14 +15,6 @@ const browserPath = process.env.LOGHOG_CHROME || (process.platform === 'win32'
     : process.platform === 'darwin'
         ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
         : 'google-chrome');
-const profile = await mkdtemp(join(tmpdir(), 'loghog-browser-'));
-const browser = spawn(browserPath, [
-    '--headless', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0',
-    '--window-size=1280,850', '--user-data-dir=' + profile, process.argv[2],
-], { stdio: 'ignore', windowsHide: true });
-let launchError;
-browser.on('error', error => { launchError = error; });
-const exited = new Promise(resolve => browser.once('close', resolve));
 let socket;
 
 async function waitFor(check, description, timeout = 12000) {
@@ -35,18 +27,57 @@ async function waitFor(check, description, timeout = 12000) {
     throw new Error('Timed out waiting for ' + description);
 }
 
-try {
-    const port = await waitFor(async () => {
-        if (launchError) throw launchError;
-        if (browser.exitCode !== null) throw new Error('Chrome exited during startup');
-        try {
-            return (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0];
-        } catch (error) {
-            if (error.code !== 'ENOENT') throw error;
-            return false;
-        }
-    }, 'Chrome debugging port');
+async function closeChrome({ browser, exited, profile }) {
+    if (await Promise.race([exited.then(() => false), delay(2000, true)])) {
+        browser.kill();
+        await exited;
+    }
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
 
+async function launchChrome() {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        const profile = await mkdtemp(join(tmpdir(), 'loghog-browser-'));
+        const browser = spawn(browserPath, [
+            '--headless', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0',
+            '--window-size=1280,850', '--user-data-dir=' + profile, process.argv[2],
+        ], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+        let stderr = '';
+        browser.stderr.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-8000); });
+        let launchError;
+        browser.on('error', error => { launchError = error; });
+        const exited = new Promise(resolve => browser.once('close', resolve));
+        const instance = { browser, exited, profile };
+        try {
+            const port = await waitFor(async () => {
+                if (launchError) throw launchError;
+                if (browser.exitCode !== null || browser.signalCode !== null) {
+                    throw new Error('Chrome exited during startup');
+                }
+                try {
+                    const [port, endpoint] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split(/\r?\n/);
+                    return /^\d+$/.test(port) && endpoint?.startsWith('/devtools/browser/') && port;
+                } catch (error) {
+                    if (error.code !== 'ENOENT') throw error;
+                    return false;
+                }
+            }, 'Chrome debugging port', 15000);
+            return { ...instance, port };
+        } catch (error) {
+            await closeChrome(instance);
+            const startupError = new Error(
+                'Chrome startup attempt ' + attempt + ' failed. ' + error.message
+                + (stderr.trim() ? '\nChrome stderr:\n' + stderr.trim() : ''), { cause: error },
+            );
+            if (launchError || attempt === 2) throw startupError;
+            console.warn(startupError.message);
+        }
+    }
+}
+
+const chrome = await launchChrome();
+try {
+    const { port } = chrome;
     const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
     socket = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
     await once(socket, 'open');
@@ -635,9 +666,5 @@ try {
         socket.send(JSON.stringify({ id: 9999, method: 'Browser.close' }));
         socket.close();
     }
-    if (await Promise.race([exited.then(() => false), delay(2000, true)])) {
-        browser.kill();
-        await exited;
-    }
-    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await closeChrome(chrome);
 }

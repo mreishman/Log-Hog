@@ -451,7 +451,7 @@ file_put_contents($file, json_encode($config));
         subprocess.run(
             ["node", "tests/browser.mjs", self.base_url, self.name,
              "auto-pause-on" if auto_pause else "auto-pause-off"],
-            check=True, timeout=65,
+            check=True, timeout=95,
         )
 
     def test_live_log_file_lifecycle_in_chrome(self):
