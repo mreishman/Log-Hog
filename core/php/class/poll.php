@@ -3,102 +3,36 @@ class poll
 {
 	public function getListOfFiles($data)
 	{
-		$path = $data["path"];
-		$filter = $data["filter"];
+		$path = rtrim($data["path"], "/".DIRECTORY_SEPARATOR);
+		$directory = logPaths::resolve($path);
 		$response = $data["response"];
-		$recursive = $data["recursive"];
-		$shellOrPhp = $data["shellOrPhp"];
-		$fileData = array();
-		if(isset($data["data"]))
+		if ($directory === null || !is_dir($directory) || !is_readable($directory))
 		{
-			$fileData = $data["data"];
+			return $response;
 		}
-
-		$path = preg_replace('/\/$/', '', $path);
-		if(file_exists($path))
+		foreach (scandir($directory) ?: [] as $name)
 		{
-			$scannedDir = scandir($path);
-			if(!is_array($scannedDir))
+			if ($name === '.' || $name === '..')
 			{
-				$scannedDir = array($scannedDir);
+				continue;
 			}
-			if($scannedDir)
+			$fullPath = $path.DIRECTORY_SEPARATOR.$name;
+			$resolved = logPaths::resolve($fullPath);
+			if ($resolved === null)
 			{
-				unset($scannedDir[0], $scannedDir[1]);
-				foreach($scannedDir as $filename)
-				{
-					$fullPath = $path . DIRECTORY_SEPARATOR . $filename;
-					if($recursive === "true" && is_dir($fullPath))
-					{
-						$response = $this->sizeFilesInDir(array(
-							"path" 			=> $fullPath,
-							"filter"		=> $filter,
-							"response"		=> $response,
-							"recursive"		=> "true",
-							"shellOrPhp"	=> $shellOrPhp,
-							"data"			=> $fileData
-
-						));
-					}
-					elseif(preg_match('/' . $filter . '/S', $filename) && is_file($fullPath))
-					{
-						$boolCheck = true;
-						if(isset($fileData[$fullPath]))
-						{
-							if($fileData[$fullPath]["Include"] === "false")
-							{
-								$boolCheck = false;
-							}
-						}
-						if($boolCheck)
-						{
-							array_push($response, $fullPath);
-						}
-					}
-				}
+				continue;
 			}
-		}
-		return $response;
-	}
-
-	private function sizeFilesInDir($data)
-	{
-		$path = $data["path"];
-		$filter = $data["filter"];
-		$response = $data["response"];
-		$shellOrPhp = $data["shellOrPhp"];
-		$recursive = $data["recursive"];
-
-		$path = preg_replace('/\/$/', '', $path);
-		if(file_exists($path))
-		{
-			$scannedDir = scandir($path);
-			if(!is_array($scannedDir))
+			if ($data["recursive"] === "true" && is_dir($resolved) && !is_link($fullPath))
 			{
-				$scannedDir = array($scannedDir);
+				$response = $this->getListOfFiles(array_replace($data, [
+					"path" => $fullPath,
+					"response" => $response,
+				]));
 			}
-			$files = array_diff($scannedDir, array('..', '.'));
-			if($files)
+			elseif (is_file($resolved) && preg_match('/'.$data["filter"].'/S', $name)
+				&& ($data["data"][$fullPath]["Include"] ?? "true") !== "false")
 			{
-				foreach($files as $filename)
-				{
-					$fullPath = $path . DIRECTORY_SEPARATOR . $filename;
-					if(is_dir($fullPath) && $recursive === "true")
-					{
-						$response = $this->sizeFilesInDir(array(
-							"path" 			=> $fullPath,
-							"filter"		=> $filter,
-							"response"		=> $response,
-							"shellOrPhp"	=> $shellOrPhp,
-							"recursive"		=> "true"
-
-						));
-					}
-					elseif(preg_match('/' . $filter . '/S', $filename) && is_file($fullPath))
-					{
-						$response[$fullPath] = $this->getFileSize($fullPath, $shellOrPhp);
-					}
-				}
+				$response[] = $fullPath;
 			}
 		}
 		return $response;
@@ -106,7 +40,6 @@ class poll
 
 	public function getFileSize($filename, $shellOrPhp)
 	{
-		$filename = preg_replace('/([()"])/S', '$1', $filename);
 		$sof = $this->getFileSizeInner($filename, $shellOrPhp);
 		return htmlentities($sof);
 	}
@@ -118,11 +51,11 @@ class poll
 			$fileSize = filesize($fileName);
 			if(($fileSize === 0 || $fileSize === null) && $shellOrPhp === "phpPreferred")
 			{
-				$fileSize = shell_exec('wc -c < ' . $fileName);
+				$fileSize = shell_exec('wc -c < ' . escapeshellarg($fileName));
 			}
 			return $fileSize;
 		}
-		$fileSize = shell_exec('wc -c < ' . $fileName);
+		$fileSize = shell_exec('wc -c < ' . escapeshellarg($fileName));
 		if(($fileSize === 0 || $fileSize === null) && $shellOrPhp === "shellPreferred")
 		{
 			$fileSize = filesize($fileName);
@@ -255,11 +188,11 @@ class poll
 	{
 		if($logTrimMacBSD == "true")
 		{
-			shell_exec('sed -i "'.$filename.'" "1,' . $lineEnd . 'd" ' . $filename);
+			shell_exec('sed -i '.escapeshellarg($filename).' '.escapeshellarg('1,'.(int)$lineEnd.'d').' '.escapeshellarg($filename));
 		}
 		else
 		{
-			shell_exec('sed -i "1,' . $lineEnd . 'd" ' . $filename);
+			shell_exec('sed -i '.escapeshellarg('1,'.(int)$lineEnd.'d').' '.escapeshellarg($filename));
 		}
 	}
 
@@ -284,14 +217,14 @@ class poll
 			}
 			else
 			{
-				$return = trim(shell_exec('sed -n "'.$start.','.($start+$innerSlice).'p" "' . $filename . '"'));
+				$return = trim(shell_exec('sed -n '.escapeshellarg((int)$start.','.($start+$innerSlice).'p').' < '.escapeshellarg($filename)));
 			}
 
 			if(($return === "" || is_null($return)) && ($shellOrPhp === "shellPreferred" || $shellOrPhp === "phpPreferred"))
 			{
 				if($shellOrPhp === "phpPreferred")
 				{
-					$return = trim(shell_exec('sed -n "'.$start.','.($start+$innerSlice).'p" "' . $filename . '"'));
+					$return = trim(shell_exec('sed -n '.escapeshellarg((int)$start.','.($start+$innerSlice).'p').' < '.escapeshellarg($filename)));
 				}
 				else
 				{
@@ -329,7 +262,7 @@ class poll
 		}
 		else
 		{
-			$data = shell_exec('sed -n "'.$start.','.($start+$sliceSize).'p" "' . $filename . '"');
+			$data = shell_exec('sed -n '.escapeshellarg((int)$start.','.($start+$sliceSize).'p').' < '.escapeshellarg($filename));
 		}
 		if($trim)
 		{
@@ -340,7 +273,7 @@ class poll
 		{
 			if($shellOrPhp === "phpPreferred")
 			{
-				$data = shell_exec('sed -n "'.$start.','.($start+$sliceSize).'p" "' . $filename . '"');
+				$data = shell_exec('sed -n '.escapeshellarg((int)$start.','.($start+$sliceSize).'p').' < '.escapeshellarg($filename));
 			}
 			elseif($shellOrPhp === "shellPreferred")
 			{
@@ -421,7 +354,7 @@ class poll
 		    {
 		    	if($shellOrPhp === "phpPreferred")
 		    	{
-		    		$linesBase = shell_exec("wc -l \"".$fileName."\"");
+					$linesBase = shell_exec('wc -l < '.escapeshellarg($fileName));
 		    	}
 		    }
 		    if($linesBase !== 0 || $linesBase !== null)
@@ -430,7 +363,7 @@ class poll
 		    }
 		    return 0;
 		}
-		$linesBase = shell_exec("wc -l \"".$fileName."\"");
+		$linesBase = shell_exec('wc -l < '.escapeshellarg($fileName));
 		if($linesBase === 0 || $linesBase === null)
 		{
 			if($shellOrPhp === "shellPreferred")

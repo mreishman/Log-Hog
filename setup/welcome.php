@@ -34,10 +34,7 @@ if(settingsData::exists($baseUrl.'conf/config.json'))
 {
 	if($setupProcess != "preStart")
 	{
-		$partOfUrl = $core->clean_url($_SERVER['REQUEST_URI']);
-		$partOfUrl = substr($partOfUrl, 0, strpos($partOfUrl, 'setup'));
-		$url = "http://" . $_SERVER['HTTP_HOST'] .$partOfUrl ."setup/director.php";
-		header('Location: ' . $url, true, 302);
+		header('Location: director.php', true, 302);
 		exit();
 	}
 }

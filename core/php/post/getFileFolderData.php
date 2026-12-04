@@ -13,58 +13,43 @@ if(!$session->validate())
 	echo json_encode(array("error" => 18));
 	exit();
 }
-$filter = "$";
-$path = $_POST["currentFolder"];
-$response = array();
-$imageResponse = "defaultRedErrorIcon";
-$info = $core->filePermsDisplay($path);
-$recursive = false;
-if(isset($_POST["filter"]))
-{
-	$filter = $_POST["filter"];
-}
-if(isset($_POST["recursive"]))
-{
-	$recursive = $_POST["recursive"];
-}
-if($path !== "/")
-{
-	$path = preg_replace('/\/$/', '', $path);
-}
+$requested = $_POST["currentFolder"] ?? '';
+$path = logPaths::resolve($requested);
+$response = [];
 $type = "none";
-if(file_exists($path))
+$image = "defaultRedErrorIcon";
+$info = "";
+if ($requested === '/' || $requested === '')
 {
-	$type = "File";
-	if(is_dir($path))
+	foreach (logPaths::roots() as $root)
 	{
-		$type = "Folder";
-		$response = $core->getFileInfoFromDir(
-			array(
-				"path"			=>	$path,
-				"recursive"		=>	$recursive,
-				"filter"		=>	$filter
-			),
-			$response
-		);
-	}
-
-	$imageResponse = "default".$type."Icon";
-	if(!is_readable($path))
-	{
-		$imageResponse = "default".$type."NRIcon";
-	}
-	elseif(!is_writeable($path))
-	{
-		$imageResponse = "default".$type."NWIcon";
+		$response[$root] = [
+			"type" => "folder",
+			"filename" => $root,
+			"image" => "defaultFolderIcon",
+			"fullpath" => $root,
+		];
 	}
 }
-
-echo json_encode(
-	array(
-		"data" => $response,
-		"orgPath" => $_POST["currentFolder"],
-		"img" => $imageResponse,
-		"type" => strtolower($type),
-		"fileInfo" => $info
-	)
-);
+elseif ($path !== null && (is_dir($path) || is_file($path)))
+{
+	$type = is_dir($path) ? "Folder" : "File";
+	if ($type === "Folder")
+	{
+		$filter = $_POST["filter"] ?? '$';
+		$response = $core->getFileInfoFromDir([
+			"path" => rtrim($requested, "/".DIRECTORY_SEPARATOR),
+			"recursive" => $_POST["recursive"] ?? false,
+			"filter" => is_string($filter) ? $filter : '$',
+		], []);
+	}
+	$image = "default".$type.(!is_readable($path) ? "NR" : (!is_writable($path) ? "NW" : ""))."Icon";
+	$info = $core->filePermsDisplay($path);
+}
+echo json_encode([
+	"data" => $response,
+	"orgPath" => is_string($requested) ? $requested : '',
+	"img" => $image,
+	"type" => strtolower($type),
+	"fileInfo" => $info,
+]);

@@ -68,22 +68,31 @@ foreach($watchList as $key => $value)
 		continue;
 	}
 	$path = $value["Location"];
+	$resolved = logPaths::resolve($path);
+	if ($resolved === null)
+	{
+		continue;
+	}
 	$filter = $value["Pattern"];
 	$fileData = json_decode($value["FileInformation"], true);
-	if(is_dir($path))
+	if(is_dir($resolved))
 	{
 		$watchListFolder[$key] = $poll->getListOfFiles(array(
 			"path" 			=> $path,
 			"filter"		=> $filter,
 			"response"		=> array(),
 			"recursive"		=> $value["Recursive"],
-			"shellOrPhp"	=> $shellOrPhp,
 			"data"			=> $fileData
 		));
 		if($value["AutoDeleteFiles"] !== "")
 		{
 			foreach ($watchListFolder[$key] as $file)
 			{
+				$resolvedFile = logPaths::file($file);
+				if ($resolvedFile === null)
+				{
+					continue;
+				}
 				$boolToDelete = true;
 				if(isset($fileData[$file]))
 				{
@@ -94,9 +103,8 @@ foreach($watchList as $key => $value)
 				}
 				if($boolToDelete)
 				{
-					if(round(($currentTime-filemtime($file))/86400) > (int)$value["AutoDeleteFiles"])
+					if(round(($currentTime-filemtime($resolvedFile))/86400) > (int)$value["AutoDeleteFiles"] && logPaths::deleteFile($file))
 					{
-						unlink($file);
 						$keyInSubArray = array_search($file, $watchListFolder[$key]);
 						unset($watchListFolder[$key][$keyInSubArray]);
 					}
@@ -105,7 +113,7 @@ foreach($watchList as $key => $value)
 		}
 		$responseFilelist = array_merge($responseFilelist, $watchListFolder[$key]);
 	}
-	elseif(file_exists($path))
+	elseif(is_file($resolved))
 	{
 		$responseFilelist[] =  $path;
 	}
@@ -113,7 +121,12 @@ foreach($watchList as $key => $value)
 
 foreach ($responseFilelist as $file)
 {
-	$currentFileSize = $poll->getFileSize($file, $shellOrPhp);
+	$resolvedFile = logPaths::file($file);
+	if ($resolvedFile === null)
+	{
+		continue;
+	}
+	$currentFileSize = $poll->getFileSize($resolvedFile, $shellOrPhp);
 	$response[$file]["size"] = $currentFileSize;
 	$responseFileLineCount = -1;
 	if($lineCountFromJS === "false")
@@ -124,7 +137,7 @@ foreach ($responseFilelist as $file)
 		}
 		else
 		{
-			$responseFileLineCount = $poll->getLineCount($file, $shellOrPhp);
+			$responseFileLineCount = $poll->getLineCount($resolvedFile, $shellOrPhp);
 		}
 	}
 	$response[$file]["lineCount"] = $responseFileLineCount;

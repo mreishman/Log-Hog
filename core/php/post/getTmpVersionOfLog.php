@@ -13,24 +13,19 @@ if(!$session->validate())
 	echo json_encode(array("error" => 18));
 	exit();
 }
-$dirType = $_POST['type'];
-$folder = "loghogBackupArchiveLogs";
-if($dirType !== "archive")
-{
-	$folder = "loghogBackupHistoryLogs";
+require_once __DIR__.'/../class/logArchive.php';
+$type = logArchive::type($_POST['type'] ?? null);
+if ($type === null) {
+    echo json_encode(['error' => 1074]);
+    exit;
 }
-$fileName = $_POST['file'];
-if (strpos($fileName, "../") || strpos($fileName, "..\\"))
-{
-	echo json_encode(array("error" => 18));
-	exit();
-}
-if (strpos($fileName, ".php"))
-{
-	require_once("../../../tmp/".$folder."/".$fileName);
-	echo json_encode($logData);
-}
-else
-{
-	echo file_get_contents("../../../tmp/".$folder."/".$fileName);
+$directory = logArchive::directory($type);
+$entry = $directory === null ? null : logArchive::entry($directory, $_POST['file'] ?? null);
+try {
+    if ($entry === null) {
+        throw new RuntimeException('Saved log is unavailable');
+    }
+    echo json_encode(logArchive::read($entry), JSON_THROW_ON_ERROR);
+} catch (RuntimeException | JsonException $error) {
+    echo json_encode(['error' => 1074]);
 }

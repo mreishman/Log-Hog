@@ -1574,7 +1574,7 @@ function deleteActionAfter()
 				{
 					continue;
 				}
-				var dataToSend = {subFolder: "tmp/loghogBackupHistoryLogs/", key: currentTitle, log: arrayOfDataMain[currentTitle]["log"], formKey};
+				var dataToSend = {type: "history", key: currentTitle, log: arrayOfDataMain[currentTitle]["log"], formKey};
 				$.ajax({
 						url: "core/php/post/saveTmpVersionOfLog.php?format=json",
 						dataType: "json",

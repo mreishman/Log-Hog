@@ -28,83 +28,57 @@ $returnData = array(
 $currentSelectedTheme = $session->returnCurrentSelectedThemeAjax();
 $baseUrl = "../../../local/".$currentSelectedTheme."/";
 $config = settingsData::read($baseUrl.'conf/config.json', 'config');
-$command = "";
-foreach($config['watchList'] as $value){
-	$path = $value["Location"];
-	$filter = $value["Pattern"];
-	if(is_dir($path))
+require_once('../class/poll.php');
+$poll = new poll();
+foreach (($config['watchList'] ?? []) as $value)
+{
+	$path = $value["Location"] ?? null;
+	$resolved = logPaths::resolve($path);
+	if ($resolved === null)
 	{
-		$path = preg_replace('/\/$/', '', $path);
-		$files = scandir($path);
-		if($files)
-		{
-			unset($files[0], $files[1]);
-			foreach($files as $k => $filename)
-			{
-				$fullPath = $path . '/' . $filename;
-				if(preg_match('/' . $filter . '/S', $filename) && is_file($fullPath))
-				{
-					if($verifyFile == $fullPath || $type === "clearAllLogs")
-					{
-						$returnData["fileFound"] = "true";
-						if($type === "deleteLog")
-						{
-							unlink($fullPath);
-							if(file_exists($fullPath))
-							{
-								$returnData["actionSuccess"] = "false";
-							}
-						}
-						else
-						{
-							$command = "truncate -s 0 ".$fullPath;
-							shell_exec($command);
-							$newSize = (int)shell_exec("wc -c ".$fullPath." | awk '{print $1}'");
-							$returnData['extra'] = $newSize;
-							if($newSize > 0)
-							{
-								$returnData["actionSuccess"] = "false";
-							}
-						}
-						$returnData["success"] = "true";
-						if($type !== "clearAllLogs")
-						{
-							break;
-						}
-					}
-				}
-			}
-		}
+		continue;
 	}
-	elseif(file_exists($path))
+	$files = is_dir($resolved) ? $poll->getListOfFiles([
+		"path" => $path,
+		"filter" => $value["Pattern"],
+		"response" => [],
+		"recursive" => "false",
+	]) : [$path];
+	foreach ($files as $file)
 	{
-		if($path == $verifyFile || $type === "clearAllLogs")
+		if ($file !== $verifyFile && $type !== "clearAllLogs")
 		{
-			$returnData["fileFound"] = "true";
-			if($type === "deleteLog")
+			continue;
+		}
+		$resolvedFile = logPaths::file($file);
+		if ($resolvedFile === null)
+		{
+			continue;
+		}
+		$returnData["fileFound"] = "true";
+		$returnData["success"] = "true";
+		if ($type === "deleteLog")
+		{
+			$success = logPaths::deleteFile($file);
+		}
+		else
+		{
+			$stream = @fopen($resolvedFile, "r+b");
+			$success = $stream !== false && ftruncate($stream, 0);
+			if ($stream !== false)
 			{
-				unlink($path);
-				if(file_exists($path))
-				{
-					$returnData["actionSuccess"] = "false";
-				}
+				fclose($stream);
 			}
-			else
-			{
-				$command = "truncate -s 0 ".$path;
-				shell_exec($command);
-				$newSize = (int)shell_exec("wc -c ".$path." | awk '{print $1}'");
-				$returnData['extra'] = $newSize;
-				if($newSize > 0)
-				{
-					$returnData["actionSuccess"] = "false";
-				}
-			}
-			$returnData["success"] = "true";
-			if($type !== "clearAllLogs")
-			{
-				break;
-			}
+			clearstatcache(true, $resolvedFile);
+			$returnData['extra'] = filesize($resolvedFile);
+		}
+		if (!$success)
+		{
+			$returnData["actionSuccess"] = "false";
+		}
+		if ($type !== "clearAllLogs")
+		{
+			break 2;
 		}
 	}
 }

@@ -1,17 +1,5 @@
 # Known bugs
 
-## LH-001 Shell-only file size fails for paths with spaces
-
-When **Shell Only** is selected as the log-reading mode, Log-Hog can return an empty file size for a log whose path contains spaces. PHP 8.6 also logs a deprecation when the missing size reaches `htmlentities()`.
-
-The regression test checks that a six-byte sample log reports size `6`. It runs on every test run and reports the currently observed empty result as a known failure. Other unexpected results and Docker or PHP execution errors still fail the test. Use **PHP Only** for paths with spaces until this is fixed.
-
-## LH-002 Recursive polling omits nested logs
-
-A folder with recursion enabled can show nested logs in the folder picker while omitting them from the dashboard. The fixture places `worker.log` one level below the watched folder and verifies the polling response contains its full path. The current response lists an unexpected numeric key in place of the nested path. Adding the nested folder or file as its own watch entry works around the issue.
-
-The poll regression also appends to the nested log and creates a fresh log inside a newly created subdirectory. Both remain missing from the recursive poll results.
-
 ## LH-006 A watch entry's grep filter can return HTTP 500
 
 Polling a dummy log with the per-watch grep filter set to `WARN` returns HTTP 500 on PHP 8.6. The handler passes an array to `explode()` during line counting. The regression test tolerates only the HTTP 500 paired with that type error.

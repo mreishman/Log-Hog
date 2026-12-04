@@ -97,8 +97,8 @@ if(isset($_POST['arrayToUpdate']))
 			}
 			$time_start = microtime(true);
 			$lineCount = "---";
-			$filename = preg_replace('/([()"])/S', '$1', $path);
-			if(!file_exists($filename))
+			$filename = logPaths::file($path);
+			if ($filename === null)
 			{
 				$dataVar = "Error - File does not exist";
 			}
@@ -121,7 +121,7 @@ if(isset($_POST['arrayToUpdate']))
 					}
 					elseif($logTrimType == 'size') //compair to trimsize value
 					{
-						$poll->trimLogSize($filename, $logSizeLimit,$logTrimMacBSD,$buffer, $shellOrPhp. $showErrorPhpFileOpen);
+						$poll->trimLogSize($filename, $logSizeLimit,$logTrimMacBSD,$buffer, $shellOrPhp, $showErrorPhpFileOpen);
 					}
 
 					if($lineCountFromJS === "false")
@@ -190,8 +190,9 @@ if(isset($_POST['arrayToUpdate']))
 										$match[7] = $match[6] . $match[7];
 									}
 									$originalFileName = $fileName;
+									$resolvedFile = logPaths::file($fileName);
 									//this one is on line match
-									if(!file_exists($fileName))
+									if ($resolvedFile === null)
 									{
 										//try one of the alternitive paths
 										if(!empty($sortedFilePathAlternativesArray))
@@ -201,18 +202,18 @@ if(isset($_POST['arrayToUpdate']))
 												if(strpos($fileName, $pathToTest[0]) !== false)
 												{
 													$possibleNewPath = str_replace($pathToTest[0], $pathToTest[1], $fileName);
-													if(file_exists($possibleNewPath))
+													if (($candidate = logPaths::file($possibleNewPath)) !== null)
 													{
-														$fileName = $possibleNewPath;
+														$resolvedFile = $candidate;
 													}
 												}
 											}
 										}
 									}
-									if(file_exists($fileName))
+									if ($resolvedFile !== null)
 									{
 										$fileData = "Error - File Not Readable";
-										if(is_readable($fileName))
+										if(is_readable($resolvedFile))
 										{
 											$linePadding = $logFormatFileLinePadding;
 											$totalPading = $linePadding * 2;
@@ -223,19 +224,19 @@ if(isset($_POST['arrayToUpdate']))
 												$currentLine = 0;
 											}
 											$totalPading++;
-											$lineCountLocal = $poll->getLineCount($fileName, $shellOrPhp);
+											$lineCountLocal = $poll->getLineCount($resolvedFile, $shellOrPhp);
 											//check to see if line is greater than file length
 											$fileData = "Error - File Changed, line no longer in file";
 											if($lineCountLocal >= $currentLine)
 											{
-												$fileData = $poll->tail($fileName, $totalPading, $shellOrPhp, $currentLine, false);
+												$fileData = $poll->tail($resolvedFile, $totalPading, $shellOrPhp, $currentLine, false);
 											}
 										}
 									}
 									$permissions = "";
-									if($logFormatFilePermissions === "always" || ($logFormatFilePermissions === "sometimes" && strpos($fileData, "Permission denied") > -1))
+									if ($resolvedFile !== null && ($logFormatFilePermissions === "always" || ($logFormatFilePermissions === "sometimes" && strpos($fileData, "Permission denied") > -1)))
 									{
-										$permissions = $core->filePermsDisplay($fileName);
+										$permissions = $core->filePermsDisplay($resolvedFile);
 									}
 
 									$visibleFileName = $originalFileName;

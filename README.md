@@ -50,11 +50,27 @@ Create the host folder first if needed, for example with `mkdir -p "$HOME/logs"`
 docker compose up -d --build
 ```
 
-Open [http://localhost:1337](http://localhost:1337), complete setup, and add a path such as `/var/www/logs/nginx/access.log` to the watch list. The default port mapping publishes port 1337 on all host interfaces. For access from this machine only, change the mapping to `"127.0.0.1:1337:80"`.
+Open [http://localhost:1337](http://localhost:1337), complete setup, and add a path such as `/var/www/logs/nginx/access.log` to the watch list. Starting in 9.0.2, Compose publishes the port on `127.0.0.1`. Recreate containers that used the old mapping to apply this change.
+
+### Remote access
+
+Keep Log-Hog's port bound to loopback and expose it through an HTTPS reverse proxy on the same host. Require authentication for every path at the proxy, including setup pages, assets, and API endpoints. Everyone granted access can administer Log-Hog.
+
+The Docker image can also enforce HTTP Basic authentication. Create a password file with `htpasswd -cB loghog.htpasswd YOUR_USERNAME` and make it readable by Apache's `www-data` user. Save this override as `compose.auth.yml` alongside `docker-compose.yml`.
+
+```yaml
+services:
+  loghog:
+    command: ["apache2-foreground", "-D", "LOGHOG_AUTH"]
+    volumes:
+      - ./loghog.htpasswd:/run/loghog/htpasswd:ro
+```
+
+Run `docker compose -f docker-compose.yml -f compose.auth.yml up -d --build`. When using Apache authentication behind an HTTPS proxy, forward the browser's Authorization header to Apache. Keep the password file outside the web root and out of source control.
 
 ### Run from the Docker Desktop Images screen
 
-Use **Images → Run** to create a standalone container. If `loghog:local` is missing from the Images list, build it from the repository directory with `docker compose build`. [Docker Desktop Images](https://docs.docker.com/desktop/use-desktop/images/#run-an-image-as-a-container)
+Use **Images → Run** to create a standalone container. If the dialog only accepts a port number, use Compose for a loopback-only port, or ensure your host firewall blocks inbound access to the published port. If `loghog:local` is missing from the Images list, build it from the repository directory with `docker compose build`. [Docker Desktop Images](https://docs.docker.com/desktop/use-desktop/images/#run-an-image-as-a-container)
 
 To keep your settings and history in host folders you can browse in Finder or Explorer, prepare the folders before opening the dialog. Use a new data directory so the example can copy the image's starter files into it.
 
@@ -100,6 +116,10 @@ For an existing installation, use your backed-up `local` and `tmp` directories i
 Reuse the same host data folders when replacing the container. The Apache user (`www-data`) must be able to read the log folders and write to both data folders. The dialog shown here exposes host and container paths only. Use the Compose example below if you want Docker to enforce read-only log mounts.
 
 ### Watch multiple host folders
+
+Log-Hog only browses, reads, and modifies logs inside approved directories. The default is `/var/www/logs` inside the container. Mount each log folder beneath that directory and update any watch list entries or linked-file path mappings that point elsewhere. Keep log mounts read-only unless you use Log-Hog to clear, trim, or delete logs.
+
+If you mount logs elsewhere, set `LOGHOG_LOG_ROOTS` to the approved container paths. For Docker, separate multiple paths with colons, for example `LOGHOG_LOG_ROOTS=/var/www/logs:/srv/worker-logs`. The file picker starts with these roots, and symlinks cannot make it read files outside them.
 
 If your logs share a parent folder, mount that parent once using `LOGHOG_LOG_DIR`, then add its subfolders to the watch list. For logs in separate locations, replace the default log mount under `services.loghog.volumes` with one bind mount per host folder. Keep both named volume entries and their declarations at the bottom of the file.
 
