@@ -31,13 +31,7 @@ if(!settingsData::exists($baseUrl.'conf/config.json'))
 	{
 		if($setupProcess === 'preStart')
 		{
-			$partOfUrl = $core->clean_url($_SERVER['REQUEST_URI']);
-			if(strpos($partOfUrl, "index.php") !== false)
-			{
-				$partOfUrl = str_replace("index.php", "", $partOfUrl);
-			}
-			$url = "http://" . $_SERVER['HTTP_HOST'] .$partOfUrl ."setup/welcome.php";
-			header('Location: ' . $url, true, 302);
+			header('Location: setup/welcome.php', true, 302);
 			exit();
 		}
 	}

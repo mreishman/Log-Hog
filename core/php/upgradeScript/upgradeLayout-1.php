@@ -1,4 +1,8 @@
 <?php
+require_once("../class/core.php");
+$core = new core();
+require_once("../class/upgrade.php");
+$upgrade = new upgrade();
 
 $baseDir = "../../../local/";
 if(!file_exists($baseDir."profiles/")) {
@@ -11,9 +15,5 @@ foreach ($scanned_directory as $key) {
 		rename($baseDir . $key, $baseDir . "profiles/" . $key);
 	}
 }
-require_once("../class/core.php");
-$core = new core();
-require_once("../class/upgrade.php");
-$upgrade = new upgrade();
 $upgrade->globalConfig(array("layoutVersion" => 1));
 echo json_encode($_POST['version']);

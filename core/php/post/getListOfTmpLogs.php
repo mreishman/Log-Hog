@@ -13,21 +13,11 @@ if(!$session->validate())
 	echo json_encode(array("error" => 18));
 	exit();
 }
-$dirType = $_POST['type'];
-$folder = "loghogBackupArchiveLogs";
-if($dirType !== "archive")
-{
-	$folder = "loghogBackupHistoryLogs";
+require_once __DIR__.'/../class/logArchive.php';
+$type = logArchive::type($_POST['type'] ?? null);
+if ($type === null) {
+    echo json_encode(['error' => 1074]);
+    exit;
 }
-$dirName = "../../../tmp/".$folder."/";
-$scannedDir = [];
-if(is_dir($dirName ))
-{
-	$scannedDir = scandir($dirName );
-	if(!is_array($scannedDir))
-	{
-		$scannedDir = array($scannedDir);
-	}
-}
-$files = array_diff($scannedDir, array('..', '.','placeholder .txt'));
-echo json_encode($files);
+$directory = logArchive::directory($type);
+echo json_encode($directory === null ? [] : logArchive::names($directory), JSON_INVALID_UTF8_SUBSTITUTE);

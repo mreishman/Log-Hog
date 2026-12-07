@@ -28,6 +28,7 @@ local/Themes/**
 local/conf/**
 !local/conf/globalConfig.php
 local/.setup-status
+loghog.htpasswd
 local/layout.json
 session/**
 !session/.htaccess

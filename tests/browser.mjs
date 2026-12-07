@@ -6,19 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+const logFixtureRoot = '/var/www/logs/loghog-fixtures';
+const webLogTab = (logFixtureRoot + '/web.log').replace(/[^a-z0-9]/g, '');
+const workerLogTab = (logFixtureRoot + '/nested/worker.log').replace(/[^a-z0-9]/g, '');
+
 const browserPath = process.env.LOGHOG_CHROME || (process.platform === 'win32'
     ? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
     : process.platform === 'darwin'
         ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
         : 'google-chrome');
-const profile = await mkdtemp(join(tmpdir(), 'loghog-browser-'));
-const browser = spawn(browserPath, [
-    '--headless', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0',
-    '--window-size=1280,850', '--user-data-dir=' + profile, process.argv[2],
-], { stdio: 'ignore', windowsHide: true });
-let launchError;
-browser.on('error', error => { launchError = error; });
-const exited = new Promise(resolve => browser.once('close', resolve));
 let socket;
 
 async function waitFor(check, description, timeout = 12000) {
@@ -31,18 +27,57 @@ async function waitFor(check, description, timeout = 12000) {
     throw new Error('Timed out waiting for ' + description);
 }
 
-try {
-    const port = await waitFor(async () => {
-        if (launchError) throw launchError;
-        if (browser.exitCode !== null) throw new Error('Chrome exited during startup');
-        try {
-            return (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0];
-        } catch (error) {
-            if (error.code !== 'ENOENT') throw error;
-            return false;
-        }
-    }, 'Chrome debugging port');
+async function closeChrome({ browser, exited, profile }) {
+    if (await Promise.race([exited.then(() => false), delay(2000, true)])) {
+        browser.kill();
+        await exited;
+    }
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
 
+async function launchChrome() {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        const profile = await mkdtemp(join(tmpdir(), 'loghog-browser-'));
+        const browser = spawn(browserPath, [
+            '--headless', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0',
+            '--window-size=1280,850', '--user-data-dir=' + profile, process.argv[2],
+        ], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+        let stderr = '';
+        browser.stderr.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-8000); });
+        let launchError;
+        browser.on('error', error => { launchError = error; });
+        const exited = new Promise(resolve => browser.once('close', resolve));
+        const instance = { browser, exited, profile };
+        try {
+            const port = await waitFor(async () => {
+                if (launchError) throw launchError;
+                if (browser.exitCode !== null || browser.signalCode !== null) {
+                    throw new Error('Chrome exited during startup');
+                }
+                try {
+                    const [port, endpoint] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split(/\r?\n/);
+                    return /^\d+$/.test(port) && endpoint?.startsWith('/devtools/browser/') && port;
+                } catch (error) {
+                    if (error.code !== 'ENOENT') throw error;
+                    return false;
+                }
+            }, 'Chrome debugging port', 15000);
+            return { ...instance, port };
+        } catch (error) {
+            await closeChrome(instance);
+            const startupError = new Error(
+                'Chrome startup attempt ' + attempt + ' failed. ' + error.message
+                + (stderr.trim() ? '\nChrome stderr:\n' + stderr.trim() : ''), { cause: error },
+            );
+            if (launchError || attempt === 2) throw startupError;
+            console.warn(startupError.message);
+        }
+    }
+}
+
+const chrome = await launchChrome();
+try {
+    const { port } = chrome;
     const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
     socket = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
     await once(socket, 'open');
@@ -104,7 +139,7 @@ try {
     async function toggleModules() {
         await send('Runtime.enable');
         if (process.argv[4] === 'modules') {
-            await waitFor(() => visible('tmploghogfixturesweblog'), 'dashboard before module changes');
+            await waitFor(() => visible(webLogTab), 'dashboard before module changes');
         } else {
             await waitFor(() => visible('mainContent'), 'dashboard with all modules disabled');
         }
@@ -154,7 +189,7 @@ try {
         }
 
         const logTabs = await waitFor(async () => {
-            if (await visible('tmploghogfixturesweblog')) return 'present';
+            if (await visible(webLogTab)) return 'present';
             if (applicationMessages.some(message => String(message).includes('showFileFromFilter is not defined'))) {
                 return 'LH-007';
             }
@@ -173,15 +208,15 @@ try {
     }
 
     async function testDashboard() {
-        await waitFor(() => visible('tmploghogfixturesweblog'), 'web log tab after dashboard initialization');
-        await click('tmploghogfixturesweblog');
+        await waitFor(() => visible(webLogTab), 'web log tab after dashboard initialization');
+        await click(webLogTab);
         await waitFor(() => textVisible('WARN queue slowdown'), 'web log content');
-        await click('tmploghogfixturesnestedworkerlog');
+        await click(workerLogTab);
         await waitFor(() => textVisible('INFO worker ready'), 'nested worker log content');
         assert.deepEqual(await evaluate('jsonDecodeTry(\'{"source":"fixture"}\')'), { source: 'fixture' });
         assert.equal(await evaluate('jsonDecodeTry("malformed")'), false);
 
-        await click('tmploghogfixturesweblog');
+        await click(webLogTab);
         await click('showFilterTopBarButton');
         await waitFor(() => visible('searchFieldInput'), 'filter input');
         await evaluate('document.querySelector("#searchFieldInput").focus()');
@@ -206,11 +241,12 @@ try {
 
         await click('oneLog');
         execFileSync('docker', ['exec', '-u', 'www-data', process.argv[3], 'sh', '-c',
-            'echo "INFO combined fixture update" >> /tmp/loghog-fixtures/nested/worker.log']);
+            'echo "INFO combined fixture update" >> /var/www/logs/loghog-fixtures/nested/worker.log']);
         await waitFor(() => textVisible('INFO combined fixture update'), 'new entry in the combined log');
         await click('menuImage');
         await click('mainMenuAbout');
         await click('aboutSubMenuChangelog');
+        await waitFor(() => textVisible('Deployment access controls'), '9.0.2 release notes');
         await waitFor(() => textVisible('Settings and jQuery security update'), '9.0.1 release notes');
         await waitFor(() => textVisible('PHP and Docker maintenance'), '9.0 release notes');
         await click('mainMenuNotifications');
@@ -232,7 +268,7 @@ try {
             { name: 'Ocean', background: 'rgb(15, 15, 40)' },
         ];
         async function expectDashboard(theme) {
-            await waitFor(() => visible('tmploghogfixturesweblog'), 'dashboard log tab');
+            await waitFor(() => visible(webLogTab), 'dashboard log tab');
             assert.equal(await evaluate('getComputedStyle(document.body).backgroundColor'), theme.background);
             for (const asset of ['template/theme.css', 'img/Gear.png']) {
                 execFileSync('docker', ['exec', process.argv[3], 'cmp',
@@ -359,8 +395,8 @@ try {
                 const edit = await evaluate(`(() => {
                     const form = document.getElementById(${JSON.stringify(section.form)});
                     const special = {
-                        settingsMainWatch: ['watchListKey1Location', '/tmp/loghog-fixtures/nested'],
-                        settingsInitialLoadLayoutVars: ['logLoad1x1-0-A', '/tmp/loghog-fixtures/web.log'],
+                        settingsMainWatch: ['watchListKey1Location', '/var/www/logs/loghog-fixtures/nested'],
+                        settingsInitialLoadLayoutVars: ['logLoad1x1-0-A', '/var/www/logs/loghog-fixtures/web.log'],
                         // Keep the Timestamp and Linked Files menus available to the next case.
                         settingsLogFormatVars: ['logFormatPhpHideExtra', 'true'],
                         modules: ['rightClickMenuEnable', 'false'],
@@ -454,7 +490,7 @@ try {
 
     async function testBackgroundPolling(autoPause) {
         await send('Network.enable');
-        await click('tmploghogfixturesweblog');
+        await click(webLogTab);
         await waitFor(() => textVisible('INFO dashboard request'), 'initial log contents');
         assert.equal(await evaluate('pauseOnNotFocus'), String(autoPause));
         assert.equal(await evaluate('document.visibilityState'), 'visible');
@@ -469,7 +505,7 @@ try {
             const before = pollRequests;
             const marker = 'INFO written while tab was in background';
             execFileSync('docker', ['exec', '-u', 'www-data', process.argv[3], 'sh', '-ec',
-                'printf "%s\\n" "$1" >> /tmp/loghog-fixtures/web.log', 'fixture', marker]);
+                'printf "%s\\n" "$1" >> /var/www/logs/loghog-fixtures/web.log', 'fixture', marker]);
             if (autoPause) {
                 await delay(2200);
                 assert.equal(await evaluate('document.visibilityState'), 'hidden');
@@ -492,7 +528,7 @@ try {
     }
 
     async function testLogLifecycle() {
-        const root = '/tmp/loghog-fixtures';
+        const root = logFixtureRoot;
         const direct = root + '/nested/direct.log';
         const folderLog = root + '/web.log';
         const directLate = root + '/nested/late.log';
@@ -630,9 +666,5 @@ try {
         socket.send(JSON.stringify({ id: 9999, method: 'Browser.close' }));
         socket.close();
     }
-    if (await Promise.race([exited.then(() => false), delay(2000, true)])) {
-        browser.kill();
-        await exited;
-    }
-    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await closeChrome(chrome);
 }

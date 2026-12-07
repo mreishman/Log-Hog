@@ -16,3 +16,4 @@ local/layout.json
 local/Themes/*/defaultSetting.json
 .sass-cache/
 local/.setup-status
+loghog.htpasswd
