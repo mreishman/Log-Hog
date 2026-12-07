@@ -2,12 +2,7 @@ function archiveAction(title, type) //used to check if file is loaded
 {
 	if(saveTmpLogOnClear === "true" && ($.inArray("enableHistory", JSON.parse(moduleDisabledList)) < 0))
 	{
-		let folder = "loghogBackupArchiveLogs";
-		if(type !== "archive")
-		{
-			folder = "loghogBackupHistoryLogs";
-		}
-		var dataToSend = {subFolder: "tmp/"+folder+"/", key: title, log: arrayOfDataMain[title]["log"], formKey};
+		var dataToSend = {type, key: title, log: arrayOfDataMain[title]["log"], formKey};
 		$.ajax({
 				url: "core/php/post/saveTmpVersionOfLog.php?format=json",
 				dataType: "json",
@@ -88,7 +83,7 @@ function showArchive(data)
 
 function archiveListActions(data, defaultText = "", type)
 {
-	htmlForActionList = defaultText;
+	let htmlForActionList = defaultText;
 	let historyKeys = Object.keys(data);
 	let historyKeysLength = historyKeys.length;
 	if(historyKeysLength !== 0)
@@ -96,26 +91,35 @@ function archiveListActions(data, defaultText = "", type)
 		htmlForActionList = "<table><tr><td></td><td></td></tr>";
 		for(let historyKey = 0; historyKey < historyKeysLength; historyKey++)
 		{
-			let historyName = data[historyKeys[historyKey]].replace(/_DIR_/g, "/").replace("Backup/", "");
-			htmlForActionList += "<tr><td style=\"word-break:break-all\" >"+historyName+"</td><td>";
-			if("LogHog/"+data[historyKeys[historyKey]].replace(/_DIR_/g, "/") in arrayOfDataMain)
+			const name = data[historyKeys[historyKey]];
+			const historyName = name.replace(/_DIR_/g, "/").replace("Backup/", "");
+			const nameArg = escapeHTML(JSON.stringify(name));
+			const typeArg = escapeHTML(JSON.stringify(type));
+			htmlForActionList += "<tr><td style=\"word-break:break-all\" >"+escapeHTML(historyName)+"</td><td>";
+			if(archiveLogTitle(name) in arrayOfDataMain)
 			{
-				htmlForActionList += "<a class=\"linkSmall\" onclick=\"hideArchiveLog('"+escapeTheEscapes(data[historyKeys[historyKey]])+"')\" >Hide</a> ";
+				htmlForActionList += "<a class=\"linkSmall\" onclick=\"hideArchiveLog("+nameArg+")\" >Hide</a> ";
 			}
 			else
 			{
-				htmlForActionList += "<a class=\"linkSmall\" onclick=\"viewArchiveLog('"+escapeTheEscapes(data[historyKeys[historyKey]])+"', '"+type+"')\" >View</a> ";
+				htmlForActionList += "<a class=\"linkSmall\" onclick=\"viewArchiveLog("+nameArg+", "+typeArg+")\" >View</a> ";
 			}
-			htmlForActionList += " <a onclick=\"deleteArchiveLog('"+data[historyKeys[historyKey]]+"','"+type+"')\" class=\"linkSmall\" >Delete</a></td></tr>";
+			htmlForActionList += " <a onclick=\"deleteArchiveLog("+nameArg+", "+typeArg+")\" class=\"linkSmall\" >Delete</a></td></tr>";
 		}
 	}
 	htmlForActionList += "</table>";
 	return htmlForActionList;
 }
 
+function archiveLogTitle(name)
+{
+	return "LogHog/"+name.replace(/_DIR_/g, "/").replace(/[&<>"'\x60%\x00-\x1f\x7f]/g,
+		character => "%"+character.charCodeAt(0).toString(16).padStart(2, "0"));
+}
+
 function hideArchiveLog(title)
 {
-	var newTitle = "LogHog/"+title.replace(/_DIR_/g, "/");
+	var newTitle = archiveLogTitle(title);
 	toggleFullScreenMenu();
 	removeNotificationByLog(newTitle.replace(/[^a-z0-9]/g, ""));
 	delete arrayOfDataMain[newTitle];
@@ -153,7 +157,7 @@ function viewArchiveLog(title, type)
 	success(data){
 		if(!handleError("", data, "getTmpVersionOfLog.php"))
 		{
-			arrayOfDataMain["LogHog/"+title.replace(/_DIR_/g, "/")] = {log: data, data: "", lineCount: "---"};
+			arrayOfDataMain[archiveLogTitle(title)] = {log: data, data: "", lineCount: "---"};
 			generalUpdate();
 		}
 	}});
@@ -170,7 +174,7 @@ function deleteArchiveLog(title, type)
 	success(data){
 		if(!handleError("", data, "deleteArchiveLog.php"))
 		{
-			delete arrayOfDataMain["LogHog/"+title.replace(/_DIR_/g, "/")];
+			delete arrayOfDataMain[archiveLogTitle(title)];
 			generalUpdate();
 			if(type !== "archive")
 			{

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/settingsData.php';
+require_once __DIR__ . '/logPaths.php';
 class core
 {
 	protected $moduleList = [];
@@ -357,13 +358,14 @@ class core
 	public function getFileInfoFromDir($data, $response)
 	{
 		$path = $data["path"];
+		$directory = logPaths::resolve($path);
 		$recursive = $data["recursive"];
 		$filter = $data["filter"];
-		if(!is_readable($path))
+		if($directory === null || !is_dir($directory) || !is_readable($directory))
 		{
 			return $response;
 		}
-		$scannedDir = scandir($path);
+		$scannedDir = scandir($directory);
 		if(!is_array($scannedDir))
 		{
 			$scannedDir = array($scannedDir);
@@ -379,14 +381,19 @@ class core
 					$fullPath .= DIRECTORY_SEPARATOR;
 				}
 				$fullPath .= $filename;
-				if(is_dir($fullPath))
+				$resolved = logPaths::resolve($fullPath);
+				if ($resolved === null)
+				{
+					continue;
+				}
+				if(is_dir($resolved))
 				{
 					$subImg = "defaultFolderIcon";
-					if(!is_readable($fullPath))
+					if(!is_readable($resolved))
 					{
 						$subImg = "defaultFolderNRIcon";
 					}
-					elseif(!is_writeable($fullPath))
+					elseif(!is_writeable($resolved))
 					{
 						$subImg = "defaultFolderNWIcon";
 					}
@@ -396,7 +403,7 @@ class core
 						"image"		=>	$subImg,
 						"fullpath"	=>	$fullPath
 					);
-					if($recursive === "true")
+					if($recursive === "true" && !is_link($fullPath))
 					{
 						$response = $this->getFileInfoFromDir(
 							array(
@@ -408,14 +415,14 @@ class core
 						);
 					}
 				}
-				elseif(preg_match('/' . $filter . '/S', $filename) && is_file($fullPath))
+				elseif(preg_match('/' . $filter . '/S', $filename) && is_file($resolved))
 				{
 					$subImg = "defaultFileIcon";
-					if(!is_readable($fullPath))
+					if(!is_readable($resolved))
 					{
 						$subImg = "defaultFileNRIcon";
 					}
-					elseif(!is_writeable($fullPath))
+					elseif(!is_writeable($resolved))
 					{
 						$subImg = "defaultFileNWIcon";
 					}
