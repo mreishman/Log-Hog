@@ -103,17 +103,10 @@ if(file_exists($file))
     }
 }
 
-$error = 42;
-if(isset($_GET["error"]))
-{
-    $error = $_GET["error"];
-}
-
-$page = "";
-if(isset($_GET["page"]))
-{
-    $page = $_GET["page"];
-}
+$error = filter_var($_GET['error'] ?? 42, FILTER_VALIDATE_INT);
+$error = $error === false ? 42 : $error;
+$page = $_GET['page'] ?? '';
+$page = is_string($page) ? htmlspecialchars($page, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : '';
 
 $errorArray = array(
     0   =>  array(

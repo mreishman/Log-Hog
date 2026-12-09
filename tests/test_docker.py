@@ -367,6 +367,8 @@ file_put_contents($dir.'BackupExpression.php', '<?php $logData = "one" . "two";'
         ), True)
         self.assertIs(self.post(POST_DIR + "copyImagesToNewTheme.php", key, themeNumber="1"), True)
         assets = self.post(endpoint, key, action="verifyFileIsThere", path=theme + "/img/Gear.png", isThere="true")
+        self.assertIn('href="../../local/Themes/Custom-Theme-1/template/theme.css?',
+                      self.request("/core/Themes/example.php?type=Custom-Theme-1")[1])
         self.assertIs(self.post(endpoint, key, action="deleteTheme", path=theme), True)
         self.assertIs(self.post(endpoint, key, action="verifyDirIsThere", path=theme), False)
         self.assertIs(assets, True)
@@ -380,6 +382,27 @@ file_put_contents($dir.'BackupExpression.php', '<?php $logData = "one" . "two";'
                 self.assertIn(marker, self.request(path)[1])
         for endpoint in ("pollCheck.php", "clearLog.php", "settingsSaveAjax.php", "customThemeFiles.php"):
             self.assertEqual(self.post(POST_DIR + endpoint, "wrong-key"), {"error": 18})
+
+    def test_page_query_values_are_validated_or_rendered_as_text(self):
+        self.complete_setup()
+        label = '<em>Example "label"</em>'
+        cases = (
+            ("/settings.php", {"tab": label, "id": label}, 'var openTabClass = "main";'),
+            ("/settings.php", {"tab": "advanced", "id[]": "settingsAdvancedActions"}, 'var openTabId = "";'),
+            ("/settings/about.php", {"pageType": label}, 'showAboutTab("about");'),
+            ("/error.php", {"error[]": "42", "page": label}, '&lt;em&gt;Example &quot;label&quot;&lt;/em&gt;'),
+            ("/core/Themes/example.php", {"type": label}, 'href="./Default/template/theme.css?'),
+        )
+        for path, fields, expected in cases:
+            with self.subTest(path=path, fields=fields):
+                page = self.request(path + "?" + urllib.parse.urlencode(fields))[1]
+                self.assertIn(expected, page)
+                self.assertNotIn(label, page)
+        self.assertIn('var openTabId = "settingsAdvancedActions";',
+                      self.request("/settings.php?tab=advanced&id=settingsAdvancedActions")[1])
+        self.assertIn('showAboutTab("changelog");', self.request("/settings/about.php?pageType=changelog")[1])
+        self.assertIn('href="./Ocean/template/theme.css?',
+                      self.request("/core/Themes/example.php?type=Ocean")[1])
 
     def test_dashboard_in_chrome(self):
         key = self.complete_setup()
