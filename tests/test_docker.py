@@ -211,7 +211,7 @@ file_put_contents($root.'/empty.log', '');
         fields = {"watchListKey1" + name: value for name, value in folder.items()}
         self.assertIs(self.post(
             POST_DIR + "settingsSaveAjax.php", key, numberOfRows="1",
-            watchListKey1="Example folder", shellOrPhp="phpOnly", logTrimOn="false",
+            watchListKey1="Example folder", logTrimOn="false",
             filterContentLinePadding="0", **fields,
         ), True)
 
@@ -525,18 +525,9 @@ file_put_contents($file, json_encode($config));
         fields = {f"arrayToUpdate[{web}][ExcludeTrim]": "true",
                   f"arrayToUpdate[{web}][GrepFilter]": "WARN",
                   f"arrayToUpdate[{web}][sliceSize]": "20"}
-        try:
-            filtered = self.post(POST_DIR + "poll.php", key, **fields)[web]["log"]
-        except urllib.error.HTTPError as error:
-            error.close()
-            if error.code == 500 and 'explode(): Argument #2 ($string) must be of type string, array given' in self.container_logs():
-                self.skipTest("Known bug LH-006: per-watch grep returns HTTP 500 on an array-to-string type error")
-            raise
+        filtered = self.post(POST_DIR + "poll.php", key, **fields)[web]["log"]
         self.assertIn("WARN queue slowdown", filtered)
         self.assertNotIn("INFO dashboard request", filtered)
-
-    def container_logs(self):
-        return subprocess.check_output(["docker", "logs", self.name], text=True, stderr=subprocess.STDOUT, timeout=15)
 
     def test_module_switches_in_chrome(self):
         key = self.complete_setup()
@@ -638,16 +629,23 @@ try {
                     self.assertEqual(error.exception.code, status)
 
 
-class ShellModeTests(unittest.TestCase):
-    def test_shell_mode_can_measure_paths_containing_spaces(self):
+class NativeLogReaderTests(unittest.TestCase):
+    def test_reads_and_trims_without_shell_functions(self):
         actual = docker(
-            "run", "--rm", "-i", IMAGE, "php",
+            "run", "--rm", "-i", IMAGE, "php", "-d", "disable_functions=shell_exec,exec,system,passthru,proc_open,popen",
             input_text="""<?php
 require 'core/php/class/core.php';
 require 'core/php/class/poll.php';
 $path = '/tmp/sample log.log';
-file_put_contents($path, 'sample');
-echo (new poll())->getFileSize($path, 'shellOnly');
+file_put_contents($path, implode(chr(10), ['header', 'first', 'second', 'third', 'last', '']));
+$poll = new poll();
+$result = [
+    $poll->getFileSize($path), $poll->getLineCount($path),
+    $poll->tail($path, 2), $poll->readLines($path, 2, 1),
+];
+$poll->trimLogLine($path, 3, 0, 'false');
+$result[] = file_get_contents($path);
+echo json_encode($result);
 """,
         )
-        self.assertEqual(actual, "6")
+        self.assertEqual(json.loads(actual), ["31", 5, "third\nlast", "second\n", "header\n\nlast\n"])

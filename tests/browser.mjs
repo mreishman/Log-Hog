@@ -246,6 +246,7 @@ try {
         await click('menuImage');
         await click('mainMenuAbout');
         await click('aboutSubMenuChangelog');
+        await waitFor(() => textVisible('PHP-only log operations'), '9.0.3 release notes');
         await waitFor(() => textVisible('Deployment access controls'), '9.0.2 release notes');
         await waitFor(() => textVisible('Settings and jQuery security update'), '9.0.1 release notes');
         await waitFor(() => textVisible('PHP and Docker maintenance'), '9.0 release notes');
