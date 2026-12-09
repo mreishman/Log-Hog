@@ -61,50 +61,37 @@ function generateRow(data)
 			break;
 		}
 	}
-	var item = $("#storage .saveBlock").html();
-	item = item.replace(/{{rowNumber}}/g, data["rowNumber"]);
-	item = item.replace(/{{fileNumber}}/g, data["fileNumber"]);
-	item = item.replace(/{{filePermsDisplay}}/g, data["filePermsDisplay"]);
-	item = item.replace(/{{fileImage}}/g, data["fileImage"]);
-	item = item.replace(/{{location}}/g, data["Location"]);
-	item = item.replace(/{{pattern}}/g, data["Pattern"]);
-	item = item.replace(/{{key}}/g, data["key"]);
-	item = item.replace(/{{recursiveOptions}}/g, generateTrueFalseSelect(data["recursive"]));
-	item = item.replace(/{{excludeTrimOptions}}/g, generateTrueFalseSelect(data["excludeTrim"]));
-	item = item.replace(/{{typefile}}/g, displayNoneIfTrue(fileTypeIsFile));
-	item = item.replace(/{{typefolder}}/g, displayNoneIfTrue(fileTypeIsFolder));
-	item = item.replace(/{{FileTypeOptions}}/g, generateFileTypeSelect(data["FileType"]));
-	item = item.replace(/{{filesInFolder}}/g, filesInFolder);
-	item = item.replace(/{{AutoDeleteFiles}}/g, data["AutoDeleteFiles"]);
-	item = item.replace(/{{FileInformation}}/g, data["FileInformation"]);
-	item = item.replace('FileInformation" value="', 'FileInformation" value=\'');
-	item = item.replace('"></span></span></ul></div>', '\'></span></span></ul></div>');
-	item = item.replace(/{{Group}}/g, data["Group"]);
-	item = item.replace(/{{Name}}/g, data["Name"]);
-	item = item.replace(/{{AlertEnabled}}/g, generateTrueFalseSelect(data["AlertEnabled"]));
-	item = item.replace(/{{hidesplitbutton}}/g, displayNoneIfTrue(hideSplit));
-	item = item.replace(/{{patternSelect}}/g, generatePatternSelect(data["Pattern"]));
-	item = item.replace(/{{hidepatterninput}}/g, displayNoneIfTrue(hidePattern));
-	item = item.replace(/{{SaveGroupButton}}/g, generateSaveGroupButton(data["SaveGroup"]));
-	item = item.replace(/{{SaveGroupValue}}/g, data["SaveGroup"]);
-	if(data["SaveGroup"] === "true")
-	{
-		item = item.replace(/{{saveGroupClass}}/g, "SaveGroupLog");
-	}
-	else
-	{
-		item = item.replace(/{{saveGroupClass}}/g, "");
-	}
-	item = item.replace(/{{GrepFilter}}/g, data["GrepFilter"]);
-	if(!data["down"])
-	{
-		item = item.replace(/{{movedown}}/g, "style=\"display: none;\"");
-	}
-	if(!data["up"])
-	{
-		item = item.replace(/{{moveup}}/g, "style=\"display: none;\"");
-	}
-	return item;
+	const replacements = {
+		rowNumber: data["rowNumber"],
+		fileNumber: data["fileNumber"],
+		filePermsDisplay: escapeHTML(data["filePermsDisplay"] ?? ""),
+		fileImage: data["fileImage"],
+		location: escapeHTML(data["Location"] ?? ""),
+		pattern: escapeHTML(data["Pattern"] ?? ""),
+		key: escapeHTML(data["key"] ?? ""),
+		recursiveOptions: generateTrueFalseSelect(data["recursive"]),
+		excludeTrimOptions: generateTrueFalseSelect(data["excludeTrim"]),
+		typefile: displayNoneIfTrue(fileTypeIsFile),
+		typefolder: displayNoneIfTrue(fileTypeIsFolder),
+		FileTypeOptions: generateFileTypeSelect(data["FileType"]),
+		filesInFolder,
+		AutoDeleteFiles: escapeHTML(data["AutoDeleteFiles"] ?? ""),
+		FileInformation: escapeHTML(data["FileInformation"] ?? ""),
+		Group: escapeHTML(data["Group"] ?? ""),
+		Name: escapeHTML(data["Name"] ?? ""),
+		AlertEnabled: generateTrueFalseSelect(data["AlertEnabled"]),
+		hidesplitbutton: displayNoneIfTrue(hideSplit),
+		patternSelect: generatePatternSelect(data["Pattern"]),
+		hidepatterninput: displayNoneIfTrue(hidePattern),
+		SaveGroupButton: generateSaveGroupButton(data["SaveGroup"]),
+		SaveGroupValue: escapeHTML(data["SaveGroup"] ?? ""),
+		saveGroupClass: data["SaveGroup"] === "true" ? "SaveGroupLog" : "",
+		GrepFilter: escapeHTML(data["GrepFilter"] ?? ""),
+		movedown: data["down"] ? "" : 'style="display: none;"',
+		moveup: data["up"] ? "" : 'style="display: none;"',
+	};
+	return $("#storage .saveBlock").html().replace(/{{(\w+)}}/g, (placeholder, key) =>
+		Object.hasOwn(replacements, key) ? replacements[key] : placeholder);
 }
 
 function generateSaveGroupButton(value)
@@ -251,7 +238,7 @@ function addFile(filePathSent = false)
 	}
 	showPopup();
 	var htmlForPopoup = "<div class='settingsHeader'><span id='popupHeaderText' >Add File</span></div>";
-	htmlForPopoup += "<br><div style='width:100%;text-align:center;'> <input autocomplete=\"off\" onkeyup=\"getCurrentFileFolderInfoKeyPress(false);\" value=\""+filePathLocal+"\" id=\"inputFieldForFileOrFolder\" type=\"text\" style=\"width: 90%;\" > </div>";
+	htmlForPopoup += "<br><div style='width:100%;text-align:center;'> <input autocomplete=\"off\" onkeyup=\"getCurrentFileFolderInfoKeyPress(false);\" value=\""+escapeHTML(filePathLocal)+"\" id=\"inputFieldForFileOrFolder\" type=\"text\" style=\"width: 90%;\" > </div>";
 	htmlForPopoup += "<br><div style='width:100%;height:30px;padding-left:20px;' id=\"folderNavUpHolder\"> </div><div id=\"folderFileInfoHolder\" class=\"addBorder\" style='margin-right:10px; margin-left: 10px;height:200px;overflow: auto;'> --- </div>";
 	htmlForPopoup += "<div style='margin-left:125px; margin-top:25px;' ><div class='link' id='addFileFolderButton' onclick='addFileFolderAjax(\"file\", document.getElementById(\"inputFieldForFileOrFolder\").value);' style='margin-right:50px;' >Add</div><div onclick='hidePopup();' class='link'>Cancel</div</div>";
 	document.getElementById("popupContentInnerHTMLDiv").innerHTML = htmlForPopoup;
@@ -277,7 +264,7 @@ function addFolder(folderPathSent = false)
 	}
 	showPopup();
 	var htmlForPopoup = "<div class='settingsHeader'><span id='popupHeaderText' >Add Folder</span></div>";
-	htmlForPopoup += "<br><div style='width:100%;text-align:center;'> <input autocomplete=\"off\" onkeyup=\"getCurrentFileFolderInfoKeyPress(true);\" value=\""+folderPathLocal+"\" id=\"inputFieldForFileOrFolder\" type=\"text\" style=\"width: 90%;\" > </div>";
+	htmlForPopoup += "<br><div style='width:100%;text-align:center;'> <input autocomplete=\"off\" onkeyup=\"getCurrentFileFolderInfoKeyPress(true);\" value=\""+escapeHTML(folderPathLocal)+"\" id=\"inputFieldForFileOrFolder\" type=\"text\" style=\"width: 90%;\" > </div>";
 	htmlForPopoup += "<br><div style='width:100%;height:30px;padding-left:20px;' id=\"folderNavUpHolder\"> </div><div id=\"folderFileInfoHolder\" class=\"addBorder\" style='margin-right:20px; margin-left: 20px;height:200px;overflow: auto;'> --- </div>";
 	htmlForPopoup += "<div class='link' id='addFileFolderButton' onclick='addFileFolderAjax(\"folder\", document.getElementById(\"inputFieldForFileOrFolder\").value);' style='margin-left:110px; margin-right:50px;margin-top:25px;'>Add</div><div onclick='hidePopup();' class='link'>Cancel</div";
 	document.getElementById("popupContentInnerHTMLDiv").innerHTML = htmlForPopoup;
@@ -424,13 +411,13 @@ function generateSubFiles(data)
 				name 			= ("Name" in fileData[keyTwo]) ? fileData[keyTwo]["Name"] : name;
 			}
 			returnHtml += "<li>"+icons[fileArray[keyTwo]["image"]];
-			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span style=\"width: 300px; overflow: auto; display: inline-block;\" >"+keyTwo.replace(mainFolder,"")+"</span><input autocomplete=\"off\" name=\"watchListKey"+currentNum+"FileInFolder\"  type=\"hidden\" value=\""+keyTwo+"\" ></div>";
+			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span style=\"width: 300px; overflow: auto; display: inline-block;\" >"+escapeHTML(keyTwo.replace(mainFolder,""))+"</span><input autocomplete=\"off\" name=\"watchListKey"+currentNum+"FileInFolder\"  type=\"hidden\" value=\""+escapeHTML(keyTwo)+"\" ></div>";
 			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span class=\"settingsBuffer\" >Include: <div class=\"selectDiv\" ><select autocomplete=\"off\" onchange=\"updateFileInfo("+currentNum+");\" name=\"watchListKey"+currentNum+"FileInFolderInclude\" > "+generateTrueFalseSelect(includeBool)+" </select></div></span></div>";
 			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span class=\"settingsBuffer\" >Exclude Trim: <div class=\"selectDiv\" ><select autocomplete=\"off\" onchange=\"updateFileInfo("+currentNum+");\" name=\"watchListKey"+currentNum+"FileInFolderTrim\"> "+generateTrueFalseSelect(excludeTrim)+" </select></div></span></div>";
 			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span class=\"settingsBuffer\" >Exclude Delete: <div class=\"selectDiv\" ><select autocomplete=\"off\" onchange=\"updateFileInfo("+currentNum+");\" name=\"watchListKey"+currentNum+"ExcludeDelete\"> "+generateTrueFalseSelect(excludeDelete)+" </select></div></span></div>";
 			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span class=\"settingsBuffer\" >Alert on Update: <div class=\"selectDiv\" ><select autocomplete=\"off\" onchange=\"updateFileInfo("+currentNum+");\" name=\"watchListKey"+currentNum+"FileInFolderAlert\"> "+generateTrueFalseSelect(alertOnUpdate)+" </select></div></span></div>";
-			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span class=\"settingsBuffer\" style=\"text-align: right; width: 50px; padding-right:5px; \" >Name:  </span><span class=\"settingsBuffer\" > <input autocomplete=\"off\" onchange=\"updateFileInfo("+currentNum+");\"  type=\"text\" name=\"watchListKey"+currentNum+"FileInFolderName\" value=\""+name+"\" > </span></div>";
-			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span class=\"settingsBuffer\" style=\"text-align: right; width: 75px; padding-right:5px; \" >Filter:  </span><span class=\"settingsBuffer\" > <input autocomplete=\"off\" onchange=\"updateFileInfo("+currentNum+");\"  type=\"text\" name=\"watchListKey"+currentNum+"GrepFilter\" value=\""+name+"\" > </span></div>";
+			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span class=\"settingsBuffer\" style=\"text-align: right; width: 50px; padding-right:5px; \" >Name:  </span><span class=\"settingsBuffer\" > <input autocomplete=\"off\" onchange=\"updateFileInfo("+currentNum+");\"  type=\"text\" name=\"watchListKey"+currentNum+"FileInFolderName\" value=\""+escapeHTML(name)+"\" > </span></div>";
+			returnHtml += "<div style=\"display: inline-block; padding: 5px;\" ><span class=\"settingsBuffer\" style=\"text-align: right; width: 75px; padding-right:5px; \" >Filter:  </span><span class=\"settingsBuffer\" > <input autocomplete=\"off\" onchange=\"updateFileInfo("+currentNum+");\"  type=\"text\" name=\"watchListKey"+currentNum+"GrepFilter\" value=\""+escapeHTML(grepFilter)+"\" > </span></div>";
 			returnHtml += "</li>";
 		}
 	}
@@ -618,6 +605,20 @@ function updateDropdownPopup()
 	getCurrentFileFolderMainPage(staticRowNumber);
 }
 
+$(document)
+	.off("click.loghogFilePicker", "#folderFileInfoHolder [data-picker-action]")
+	.on("click.loghogFilePicker", "#folderFileInfoHolder [data-picker-action]", function ()
+	{
+		const path = this.dataset.pickerPath;
+		const hideFiles = this.dataset.pickerHideFiles === "true";
+		switch (this.dataset.pickerAction)
+		{
+			case "select": setNewFileFolderValue(path, hideFiles); break;
+			case "expand": expandFileFolderView(path, hideFiles); break;
+			case "dropdown": addFileFolderToInputSelected(path); break;
+		}
+	});
+
 function getFileFolderSubFunction(data, orgPath, hideFiles, joinChar, dropdown)
 {
 	var htmlSet = "";
@@ -665,8 +666,8 @@ function getFileFolderSubFunction(data, orgPath, hideFiles, joinChar, dropdown)
 	for(var i = 0; i < listOfFileOrFoldersCount; i++)
 	{
 		var subData = data["data"][listOfFileOrFolders[i]];
-		var selectButton = "<a class=\"linkSmall\"  onclick=\"setNewFileFolderValue('"+listOfFileOrFolders[i]+"',"+hideFiles+")\" >select</a>";
-		var name = "<span style=\"max-width: 200px; word-break: break-all; display: inline-block; \" >"+subData["filename"]+"</span>";
+		var selectButton = "<a class=\"linkSmall\"  data-picker-action=\"select\" data-picker-path=\""+escapeHTML(listOfFileOrFolders[i])+"\" data-picker-hide-files=\""+Boolean(hideFiles)+"\" >select</a>";
+		var name = "<span style=\"max-width: 200px; word-break: break-all; display: inline-block; \" >"+escapeHTML(subData["filename"])+"</span>";
 		var highlightClass = "class=\" ";
 		var listKey = "other";
 		if(subData["filename"].indexOf(currentFile) === 0 && currentFile !== "")
@@ -701,7 +702,7 @@ function getFileFolderSubFunction(data, orgPath, hideFiles, joinChar, dropdown)
 		if(subData["type"] === "folder")
 		{
 			var folderHtml = "";
-			var expandButton =  "<a class=\"linkSmall\"  onclick=\"expandFileFolderView('"+listOfFileOrFolders[i]+joinChar+"',"+hideFiles+")\" >expand</a>";
+			var expandButton =  "<a class=\"linkSmall\"  data-picker-action=\"expand\" data-picker-path=\""+escapeHTML(listOfFileOrFolders[i]+joinChar)+"\" data-picker-hide-files=\""+Boolean(hideFiles)+"\" >expand</a>";
 			if(dropdown)
 			{
 				expandButton = "";
@@ -709,7 +710,7 @@ function getFileFolderSubFunction(data, orgPath, hideFiles, joinChar, dropdown)
 			folderHtml += "<div "+highlightClass+" ";
 			if(dropdown)
 			{
-				folderHtml += " onclick=\"addFileFolderToInputSelected('"+subData["filename"]+"');\" style=\"cursor: pointer;"+lineStyle+"\" >";
+				folderHtml += " data-picker-action=\"dropdown\" data-picker-path=\""+escapeHTML(subData["filename"])+"\" style=\"cursor: pointer;"+lineStyle+"\" >";
 			}
 			else
 			{
@@ -734,7 +735,7 @@ function getFileFolderSubFunction(data, orgPath, hideFiles, joinChar, dropdown)
 				var fileHtml = "<div "+highlightClass+" ";
 				if(dropdown)
 				{
-					fileHtml += " onclick=\"addFileFolderToInputSelected('"+subData["filename"]+"');\" style=\"cursor: pointer;"+lineStyle+"\" >";
+					fileHtml += " data-picker-action=\"dropdown\" data-picker-path=\""+escapeHTML(subData["filename"])+"\" style=\"cursor: pointer;"+lineStyle+"\" >";
 				}
 				else
 				{
@@ -924,8 +925,9 @@ function addRowFunction(data)
 	}
 }
 
-function splitFilesPopup(currentRow, keyName = "")
+function splitFilesPopup(currentRow)
 {
+	const keyName = document.getElementsByName("watchListKey"+currentRow+"Location")[0].value;
 	try
 	{
 		if (typeof popupSettingsArray === "string")
@@ -935,7 +937,7 @@ function splitFilesPopup(currentRow, keyName = "")
 		if("removeFolder" in popupSettingsArray && popupSettingsArray.removeFolder === "true")
 		{
 			showPopup();
-			document.getElementById("popupContentInnerHTMLDiv").innerHTML = "<div class='settingsHeader' >Are you sure you want to split the files into new watch blocks?</div><br><div style='width:100%;text-align:center;padding-left:10px;padding-right:10px;'>"+keyName+"</div><div><div class='link' onclick='splitFiles("+currentRow+");hidePopup();' style='margin-left:125px; margin-right:50px;margin-top:35px;'>Yes</div><div onclick='hidePopup();' class='link'>No</div></div>";
+			document.getElementById("popupContentInnerHTMLDiv").innerHTML = "<div class='settingsHeader' >Are you sure you want to split the files into new watch blocks?</div><br><div style='width:100%;text-align:center;padding-left:10px;padding-right:10px;'>"+escapeHTML(keyName)+"</div><div><div class='link' onclick='splitFiles("+currentRow+");hidePopup();' style='margin-left:125px; margin-right:50px;margin-top:35px;'>Yes</div><div onclick='hidePopup();' class='link'>No</div></div>";
 		}
 		else
 		{
@@ -966,7 +968,7 @@ function splitFiles(currentRow)
 
 function updateFileInfo(currentRow)
 {
-	var stringToUpdateTo = "{";
+	const fileInformation = Object.create(null);
 	var listOfFiles = document.getElementsByName("watchListKey"+currentRow+"FileInFolder");
 	var listOfFilesInclude = document.getElementsByName("watchListKey"+currentRow+"FileInFolderInclude");
 	var listOfFilesTrim = document.getElementsByName("watchListKey"+currentRow+"FileInFolderTrim");
@@ -975,27 +977,18 @@ function updateFileInfo(currentRow)
 	var listOfFilesAlert = document.getElementsByName("watchListKey"+currentRow+"FileInFolderAlert");
 	var listOfGrepFilters = document.getElementsByName("watchListKey"+currentRow+"GrepFilter");
 
-	if(listOfFiles)
+	for (let i = 0; i < listOfFiles.length; i++)
 	{
-		listOfFilesLength = listOfFiles.length;
-		for (var i = 0; i < listOfFilesLength; i++)
-		{
-			stringToUpdateTo += "\""+listOfFiles[i].value+"\" : {";
-			stringToUpdateTo += " \"Include\": \""+listOfFilesInclude[i].value + "\" , ";
-			stringToUpdateTo += " \"Trim\":  \""+listOfFilesTrim[i].value + "\" , ";
-			stringToUpdateTo += " \"Delete\":  \""+listOfFilesDelete[i].value + "\", ";
-			stringToUpdateTo += " \"Name\":  \""+listOfFilesName[i].value + "\", ";
-			stringToUpdateTo += " \"Alert\":  \""+listOfFilesAlert[i].value + "\",  ";
-			stringToUpdateTo += " \"GrepFilter\":  \""+listOfGrepFilters[i].value + "\"  ";
-			stringToUpdateTo += "}";
-			if(i !== (listOfFilesLength - 1))
-			{
-				stringToUpdateTo += ",";
-			}
-		}
+		fileInformation[listOfFiles[i].value] = {
+			Include: listOfFilesInclude[i].value,
+			Trim: listOfFilesTrim[i].value,
+			Delete: listOfFilesDelete[i].value,
+			Name: listOfFilesName[i].value,
+			Alert: listOfFilesAlert[i].value,
+			GrepFilter: listOfGrepFilters[i].value,
+		};
 	}
-	stringToUpdateTo += "}";
-	document.getElementsByName("watchListKey"+currentRow+"FileInformation")[0].value = stringToUpdateTo;
+	document.getElementsByName("watchListKey"+currentRow+"FileInformation")[0].value = JSON.stringify(fileInformation);
 }
 
 function toggleTypeFolderFile(currentRow)
@@ -1013,8 +1006,9 @@ function toggleTypeFolderFile(currentRow)
 	setTimeout(function(){ updateSubFiles(currentRow);  }, 50);
 }
 
-function deleteRowFunctionPopup(currentRow, keyName = "")
+function deleteRowFunctionPopup(currentRow)
 {
+	const keyName = document.getElementsByName("watchListKey"+currentRow+"Location")[0].value;
 	try
 	{
 		if (typeof popupSettingsArray === "string")
@@ -1025,7 +1019,7 @@ function deleteRowFunctionPopup(currentRow, keyName = "")
 		{
 			showPopup();
 			keyName = escapeTheEscapes(keyName);
-			document.getElementById("popupContentInnerHTMLDiv").innerHTML = "<div class='settingsHeader' >Are you sure you want to remove this entry from your watchlist?</div><br><div style='width:100%;text-align:center;padding-left:10px;padding-right:10px;'>"+keyName+"</div><div><div class='link' onclick='deleteRowFunction("+currentRow+");hidePopup();' style='margin-left:125px; margin-right:50px;margin-top:35px;'>Yes</div><div onclick='hidePopup();' class='link'>No</div></div>";
+			document.getElementById("popupContentInnerHTMLDiv").innerHTML = "<div class='settingsHeader' >Are you sure you want to remove this entry from your watchlist?</div><br><div style='width:100%;text-align:center;padding-left:10px;padding-right:10px;'>"+escapeHTML(keyName)+"</div><div><div class='link' onclick='deleteRowFunction("+currentRow+");hidePopup();' style='margin-left:125px; margin-right:50px;margin-top:35px;'>Yes</div><div onclick='hidePopup();' class='link'>No</div></div>";
 		}
 		else
 		{
@@ -1096,7 +1090,7 @@ function moveRow(currentRow, newRow, removeOld = true)
 			rowNumber: newRow,
 			prevRowNum: currentRow,
 			fileNumber: fileName,
-			filePermsDisplay: $("#infoFile"+currentRow).html(),
+			filePermsDisplay: $("#infoFile"+currentRow).text(),
 			fileImage: $("#imageFile"+currentRow).html(),
 			Location: document.getElementsByName("watchListKey"+currentRow+"Location")[0].value,
 			Pattern: document.getElementsByName("watchListKey"+currentRow+"Pattern")[0].value,
@@ -1377,7 +1371,7 @@ function updateProgressBarWatchList(additonalPercent, text, topText = "Loading..
 		percentWatchList = percentWatchList + additonalPercent;
 		document.getElementById("progressBarWatchList").value = percentWatchList;
 		$("#progressBarSubInfoWatchList").empty();
-		$("#progressBarSubInfoWatchList").append(text);
+		$("#progressBarSubInfoWatchList").text(text);
 		$("#progressBarMainInfoWatchList").empty();
 		$("#progressBarMainInfoWatchList").append(topText);
 	}

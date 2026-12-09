@@ -34,7 +34,7 @@ $configStatic = array(
       'title' => 'PHP-only log operations',
       'releaseNotes' =>
         '<ul>'
-        . '<li>Security<ul><li>Remove shell commands from log polling, filtering, linked-file previews, and automatic trimming. Log-Hog now uses PHP file operations for each of these tasks.</li><li>Fix reflected cross-site scripting in settings, About, error, and theme preview pages.</li><li>Render linked-file paths as text and keep the copy action separate from the filename.</li></ul></li>'
+        . '<li>Security<ul><li>Remove shell commands from log polling, filtering, linked-file previews, and automatic trimming. Log-Hog now uses PHP file operations for each of these tasks.</li><li>Fix reflected cross-site scripting in settings, About, error, and theme preview pages.</li><li>Render linked-file paths as text and keep the copy action separate from the filename.</li><li>Render file picker and watch-list paths safely, including names containing quotes or markup.</li></ul></li>'
         . '<li>Compatibility<ul><li>Remove the log reader and BSD shell command settings. Existing profiles use the PHP reader automatically, including profiles previously set to Shell Only or Shell Preferred.</li><li>Fix watch-list text filters so polling returns matching lines without a server error.</li></ul></li>'
         . '</ul>',
     ),

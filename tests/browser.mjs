@@ -251,6 +251,48 @@ try {
         })()`);
         assert.deepEqual(preview, { separateTitleIsText: true, copyWorked: true, inlineTitleIsText: true });
 
+        await click('menuImage');
+        await click('mainMenuSettings');
+        await click('watchListMenu');
+        await waitFor(() => evaluate('typeof getFileFolderSubFunction === "function"'), 'watch list file picker');
+        const picker = await evaluate(`(() => {
+            const name = "O'Reilly <em>notes</em> \\"$&\\".log";
+            const path = "/var/www/logs/" + name;
+            const files = {[path]: {filename: name, type: "file", image: "defaultFileIcon"}};
+            const fixture = document.body.appendChild(document.createElement("div"));
+            fixture.innerHTML = '<div id="folderNavUpHolder"></div><div id="folderFileInfoHolder"></div>';
+            const oldSelect = addFileFolderToInputSelected;
+            let selected;
+            try {
+                addFileFolderToInputSelected = value => { selected = value; };
+                getFileFolderSubFunction({data: files}, "/", false, "/", true);
+                const row = fixture.querySelector("[data-picker-action=dropdown]");
+                row.click();
+                const pickerIsText = row.textContent.includes(name) && !row.querySelector("em");
+                const rowNumber = 999;
+                const subFiles = generateSubFiles({fileArray: files, currentNum: rowNumber, mainFolder: "/var/www/logs/"});
+                fixture.innerHTML = generateRow({
+                    rowNumber, prevRowNum: -1, fileNumber: "999", FileType: "folder",
+                    Location: path, Pattern: "$", key: name, filesInFolder: subFiles.html,
+                    fileImage: "", FileInformation: "{}", SaveGroup: "false",
+                });
+                updateFileInfo(rowNumber);
+                const saved = JSON.parse(fixture.querySelector('[name="watchListKey999FileInformation"]').value);
+                return {
+                    pickerIsText,
+                    selectedOriginal: selected === name,
+                    watchedPathIsText: fixture.textContent.includes(name) && !fixture.querySelector("em"),
+                    watchedPathPreserved: fixture.querySelector('[name="watchListKey999Location"]').value === path
+                        && Object.hasOwn(saved, path),
+                };
+            } finally {
+                addFileFolderToInputSelected = oldSelect;
+                fixture.remove();
+            }
+        })()`);
+        assert.deepEqual(picker, { pickerIsText: true, selectedOriginal: true, watchedPathIsText: true, watchedPathPreserved: true });
+        await click('menuImage');
+
         await click(webLogTab);
         await click('showFilterTopBarButton');
         await waitFor(() => visible('searchFieldInput'), 'filter input');
