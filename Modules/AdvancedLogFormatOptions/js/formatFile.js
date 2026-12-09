@@ -60,19 +60,20 @@ function formatMessageFileData(message, extraData)
 			id = extraData["id"];
 		}
 
+		const fileName = file["visibleFileName"];
+		const escapedFileName = escapeHTML(fileName);
 		if(logFormatFileTitleSeperateLine === "true")
 		{
-			let fileName = file["visibleFileName"];
 			let action = "";
 			if(window.isSecureContext)
 			{
-				action = "<span class=\"linkSmall\" onclick=\"copyFilePathToClipboard('"+fileName+"')\" >Copy File Path</span>";
+				action = "<span class=\"linkSmall\" data-loghog-copy-path=\""+escapedFileName+"\" >Copy File Path</span>";
 			}
-			fileTable += "<tr style=\"background-color: "+logFormatTitleBackground+";\"><td style=\"color: "+logFormatTitleFontColor+"; padding: 5px;\">" + action + fileName + filePermissions + "</td></tr>";
+			fileTable += "<tr style=\"background-color: "+logFormatTitleBackground+";\"><td style=\"color: "+logFormatTitleFontColor+"; padding: 5px;\">" + action + escapedFileName + filePermissions + "</td></tr>";
 		}
 		else
 		{
-			message = message.replace(file["fileName"], " " + filePermissions + " " + file["visibleFileName"]);
+			message = message.replace(file["fileName"], () => " " + filePermissions + " " + escapedFileName);
 		}
 		fileTable += "<tr "+customClass+"><td style=\"padding: 0;\" ><table class=\"logCode\" style=\"width: 100%;\">"+makePrettyWithText(escapeHTML(file["fileData"]), 0, {lineDisplay: logFormatFileLineCount, lineModifier: lineStart, type: "file", id: id})+"</table></td></tr>";
 
@@ -155,3 +156,10 @@ function copyFilePathToClipboard(filename)
 {
 	navigator.clipboard.writeText(filename);
 }
+
+$(document)
+	.off("click.loghogCopyFilePath", "[data-loghog-copy-path]")
+	.on("click.loghogCopyFilePath", "[data-loghog-copy-path]", function ()
+	{
+		copyFilePathToClipboard(this.dataset.loghogCopyPath);
+	});

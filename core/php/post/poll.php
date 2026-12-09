@@ -238,14 +238,15 @@ if(isset($_POST['arrayToUpdate']))
 										$permissions = $core->filePermsDisplay($resolvedFile);
 									}
 
-									$visibleFileName = $originalFileName;
+									$displayPath = html_entity_decode($originalFileName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+									$visibleFileName = $displayPath;
 									if(!empty($sortedFilePathViewAlternativesArray))
 									{
 										foreach($sortedFilePathViewAlternativesArray as $pathToTest)
 										{
-											if(strpos($originalFileName, $pathToTest[0]) !== false)
+											if(strpos($displayPath, $pathToTest[0]) !== false)
 											{
-												$visibleFileName = str_replace($pathToTest[0], $pathToTest[1], $originalFileName);
+												$visibleFileName = str_replace($pathToTest[0], $pathToTest[1], $displayPath);
 												break;
 											}
 										}

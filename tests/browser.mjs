@@ -216,6 +216,41 @@ try {
         assert.deepEqual(await evaluate('jsonDecodeTry(\'{"source":"fixture"}\')'), { source: 'fixture' });
         assert.equal(await evaluate('jsonDecodeTry("malformed")'), false);
 
+        const preview = await evaluate(`(() => {
+            const path = "/logs/O'Reilly <em>notes</em> $&.log";
+            const fileData = [{
+                fileName: "/logs/original.log",
+                visibleFileName: path,
+                fileData: "Example log line",
+                pregMatchData: ["1"],
+                permissions: "",
+            }];
+            const fixture = document.body.appendChild(document.createElement("div"));
+            const oldTitleMode = logFormatFileTitleSeperateLine;
+            const oldCopy = copyFilePathToClipboard;
+            let copiedPath;
+            try {
+                copyFilePathToClipboard = value => { copiedPath = value; };
+                logFormatFileTitleSeperateLine = "true";
+                fixture.innerHTML = formatMessageFileData("in /logs/original.log", {fileData});
+                const copy = fixture.querySelector("[data-loghog-copy-path]");
+                copy.click();
+                const separateTitleIsText = fixture.textContent.includes(path) && !fixture.querySelector("em");
+                logFormatFileTitleSeperateLine = "false";
+                fixture.innerHTML = formatMessageFileData("in /logs/original.log", {fileData});
+                return {
+                    separateTitleIsText,
+                    copyWorked: copiedPath === path && !copy.hasAttribute("onclick"),
+                    inlineTitleIsText: fixture.textContent.includes(path) && !fixture.querySelector("em"),
+                };
+            } finally {
+                copyFilePathToClipboard = oldCopy;
+                logFormatFileTitleSeperateLine = oldTitleMode;
+                fixture.remove();
+            }
+        })()`);
+        assert.deepEqual(preview, { separateTitleIsText: true, copyWorked: true, inlineTitleIsText: true });
+
         await click(webLogTab);
         await click('showFilterTopBarButton');
         await waitFor(() => visible('searchFieldInput'), 'filter input');
