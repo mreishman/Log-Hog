@@ -32,7 +32,7 @@ catch (Exception $e)
 	exit();
 }
 
-foreach (array("shellOrPhp", "watchList", "lineCountFromJS","sliceSize") as $varLoadLite)
+foreach (array("watchList", "lineCountFromJS","sliceSize") as $varLoadLite)
 {
 	$$varLoadLite = $defaultConfig[$varLoadLite];
 	if(isset($config[$varLoadLite]))
@@ -126,7 +126,7 @@ foreach ($responseFilelist as $file)
 	{
 		continue;
 	}
-	$currentFileSize = $poll->getFileSize($resolvedFile, $shellOrPhp);
+	$currentFileSize = $poll->getFileSize($resolvedFile);
 	$response[$file]["size"] = $currentFileSize;
 	$responseFileLineCount = -1;
 	if($lineCountFromJS === "false")
@@ -137,7 +137,7 @@ foreach ($responseFilelist as $file)
 		}
 		else
 		{
-			$responseFileLineCount = $poll->getLineCount($resolvedFile, $shellOrPhp);
+			$responseFileLineCount = $poll->getLineCount($resolvedFile);
 		}
 	}
 	$response[$file]["lineCount"] = $responseFileLineCount;

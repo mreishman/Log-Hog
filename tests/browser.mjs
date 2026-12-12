@@ -216,6 +216,83 @@ try {
         assert.deepEqual(await evaluate('jsonDecodeTry(\'{"source":"fixture"}\')'), { source: 'fixture' });
         assert.equal(await evaluate('jsonDecodeTry("malformed")'), false);
 
+        const preview = await evaluate(`(() => {
+            const path = "/logs/O'Reilly <em>notes</em> $&.log";
+            const fileData = [{
+                fileName: "/logs/original.log",
+                visibleFileName: path,
+                fileData: "Example log line",
+                pregMatchData: ["1"],
+                permissions: "",
+            }];
+            const fixture = document.body.appendChild(document.createElement("div"));
+            const oldTitleMode = logFormatFileTitleSeperateLine;
+            const oldCopy = copyFilePathToClipboard;
+            let copiedPath;
+            try {
+                copyFilePathToClipboard = value => { copiedPath = value; };
+                logFormatFileTitleSeperateLine = "true";
+                fixture.innerHTML = formatMessageFileData("in /logs/original.log", {fileData});
+                const copy = fixture.querySelector("[data-loghog-copy-path]");
+                copy.click();
+                const separateTitleIsText = fixture.textContent.includes(path) && !fixture.querySelector("em");
+                logFormatFileTitleSeperateLine = "false";
+                fixture.innerHTML = formatMessageFileData("in /logs/original.log", {fileData});
+                return {
+                    separateTitleIsText,
+                    copyWorked: copiedPath === path && !copy.hasAttribute("onclick"),
+                    inlineTitleIsText: fixture.textContent.includes(path) && !fixture.querySelector("em"),
+                };
+            } finally {
+                copyFilePathToClipboard = oldCopy;
+                logFormatFileTitleSeperateLine = oldTitleMode;
+                fixture.remove();
+            }
+        })()`);
+        assert.deepEqual(preview, { separateTitleIsText: true, copyWorked: true, inlineTitleIsText: true });
+
+        await click('menuImage');
+        await click('mainMenuSettings');
+        await click('watchListMenu');
+        await waitFor(() => evaluate('typeof getFileFolderSubFunction === "function"'), 'watch list file picker');
+        const picker = await evaluate(`(() => {
+            const name = "O'Reilly <em>notes</em> \\"$&\\".log";
+            const path = "/var/www/logs/" + name;
+            const files = {[path]: {filename: name, type: "file", image: "defaultFileIcon"}};
+            const fixture = document.body.appendChild(document.createElement("div"));
+            fixture.innerHTML = '<div id="folderNavUpHolder"></div><div id="folderFileInfoHolder"></div>';
+            const oldSelect = addFileFolderToInputSelected;
+            let selected;
+            try {
+                addFileFolderToInputSelected = value => { selected = value; };
+                getFileFolderSubFunction({data: files}, "/", false, "/", true);
+                const row = fixture.querySelector("[data-picker-action=dropdown]");
+                row.click();
+                const pickerIsText = row.textContent.includes(name) && !row.querySelector("em");
+                const rowNumber = 999;
+                const subFiles = generateSubFiles({fileArray: files, currentNum: rowNumber, mainFolder: "/var/www/logs/"});
+                fixture.innerHTML = generateRow({
+                    rowNumber, prevRowNum: -1, fileNumber: "999", FileType: "folder",
+                    Location: path, Pattern: "$", key: name, filesInFolder: subFiles.html,
+                    fileImage: "", FileInformation: "{}", SaveGroup: "false",
+                });
+                updateFileInfo(rowNumber);
+                const saved = JSON.parse(fixture.querySelector('[name="watchListKey999FileInformation"]').value);
+                return {
+                    pickerIsText,
+                    selectedOriginal: selected === name,
+                    watchedPathIsText: fixture.textContent.includes(name) && !fixture.querySelector("em"),
+                    watchedPathPreserved: fixture.querySelector('[name="watchListKey999Location"]').value === path
+                        && Object.hasOwn(saved, path),
+                };
+            } finally {
+                addFileFolderToInputSelected = oldSelect;
+                fixture.remove();
+            }
+        })()`);
+        assert.deepEqual(picker, { pickerIsText: true, selectedOriginal: true, watchedPathIsText: true, watchedPathPreserved: true });
+        await click('menuImage');
+
         await click(webLogTab);
         await click('showFilterTopBarButton');
         await waitFor(() => visible('searchFieldInput'), 'filter input');
@@ -246,6 +323,7 @@ try {
         await click('menuImage');
         await click('mainMenuAbout');
         await click('aboutSubMenuChangelog');
+        await waitFor(() => textVisible('PHP-only log operations'), '9.0.3 release notes');
         await waitFor(() => textVisible('Deployment access controls'), '9.0.2 release notes');
         await waitFor(() => textVisible('Settings and jQuery security update'), '9.0.1 release notes');
         await waitFor(() => textVisible('PHP and Docker maintenance'), '9.0 release notes');

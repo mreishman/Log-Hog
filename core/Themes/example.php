@@ -1,5 +1,21 @@
 <?php
-	$theme = $_GET["type"];
+	$theme = $_GET['type'] ?? 'Default';
+	$theme = is_string($theme) ? $theme : 'Default';
+	$builtInThemes = ['Aqua', 'Areo', 'Default', 'Glossy', 'Ocean', 'Space', 'Steampunk', 'Terminal'];
+	if (in_array($theme, $builtInThemes, true))
+	{
+		$theme = './'.rawurlencode($theme);
+	}
+	elseif (preg_match('/\ACustom-Theme-[1-9][0-9]*\z/', $theme)
+		&& is_dir(__DIR__.'/../../local/Themes/'.$theme))
+	{
+		$theme = '../../local/Themes/'.rawurlencode($theme);
+	}
+	else
+	{
+		$theme = './Default';
+	}
+	$theme = htmlspecialchars($theme, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 	$cssVersion = date("YmdHis");
 ?>
 <!DOCTYPE html>

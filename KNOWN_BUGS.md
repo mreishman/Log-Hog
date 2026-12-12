@@ -1,9 +1,5 @@
 # Known bugs
 
-## LH-006 A watch entry's grep filter can return HTTP 500
-
-Polling a dummy log with the per-watch grep filter set to `WARN` returns HTTP 500 on PHP 8.6. The handler passes an array to `explode()` during line counting. The regression test tolerates only the HTTP 500 paired with that type error.
-
 ## LH-007 Log tabs disappear when Filters is disabled
 
 After reloading with Filters disabled, the dashboard can initialize without displaying any log tabs even though the server returns log data. The renderer tries to call `showFileFromFilter()` after the Filters script has been omitted. The Chrome check records this only when it observes the missing-function error.

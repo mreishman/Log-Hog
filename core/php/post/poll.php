@@ -22,7 +22,7 @@ require_once('../configStatic.php');
 require_once('../class/poll.php');
 $poll = new poll();
 
-$varsLoadLite = array("shellOrPhp", "logTrimOn", "logSizeLimit","logTrimMacBSD", "logTrimType","TrimSize","enableLogging","buffer","sliceSize","lineCountFromJS","showErrorPhpFileOpen","moduleDisabledList","logFormatFileEnable","logFormatFileLinePadding","logFormatFilePermissions","filePathAlternatives","filePathViewAlternatives");
+$varsLoadLite = array("logTrimOn", "logSizeLimit","logTrimType","TrimSize","enableLogging","buffer","sliceSize","lineCountFromJS","showErrorPhpFileOpen","moduleDisabledList","logFormatFileEnable","logFormatFileLinePadding","logFormatFilePermissions","filePathAlternatives","filePathViewAlternatives");
 
 foreach ($varsLoadLite as $varLoadLite)
 {
@@ -90,11 +90,10 @@ if(isset($_POST['arrayToUpdate']))
 	{
 		try
 		{
-			$localSliceSize = $sliceSize;
-			if(isset($pathData["sliceSize"]))
-			{
-				$localSliceSize = $pathData["sliceSize"];
-			}
+			$requestedSlice = filter_var($pathData["sliceSize"] ?? null, FILTER_VALIDATE_INT, [
+				'options' => ['min_range' => 1],
+			]);
+			$localSliceSize = $requestedSlice === false ? max(1, (int) $sliceSize) : $requestedSlice;
 			$time_start = microtime(true);
 			$lineCount = "---";
 			$filename = logPaths::file($path);
@@ -117,26 +116,26 @@ if(isset($_POST['arrayToUpdate']))
 				{
 					if($logTrimType == 'lines')
 					{
-						$poll->trimLogLine($filename, $logSizeLimit,$logTrimMacBSD,$buffer, $shellOrPhp, $showErrorPhpFileOpen);
+						$poll->trimLogLine($filename, $logSizeLimit,$buffer, $showErrorPhpFileOpen);
 					}
 					elseif($logTrimType == 'size') //compair to trimsize value
 					{
-						$poll->trimLogSize($filename, $logSizeLimit,$logTrimMacBSD,$buffer, $shellOrPhp, $showErrorPhpFileOpen);
+						$poll->trimLogSize($filename, $logSizeLimit,$buffer, $showErrorPhpFileOpen);
 					}
 
 					if($lineCountFromJS === "false")
 					{
-						$lineCount = $poll->getLineCount($filename, $shellOrPhp);
+						$lineCount = $poll->getLineCount($filename);
 					}
 				}
 				//poll logic
 				if($pathData["GrepFilter"] == "")
 				{
-					$dataVar =  $poll->tail($filename, $localSliceSize, $shellOrPhp);
+					$dataVar =  $poll->tail($filename, $localSliceSize);
 				}
 				else
 				{
-					$dataVar = $poll->tailWithGrep($filename, $localSliceSize, $shellOrPhp, $pathData["GrepFilter"]);
+					$dataVar = $poll->tailWithGrep($filename, $localSliceSize, $pathData["GrepFilter"]);
 				}
 			}
 			$dataVar = htmlentities($dataVar);
@@ -224,12 +223,12 @@ if(isset($_POST['arrayToUpdate']))
 												$currentLine = 0;
 											}
 											$totalPading++;
-											$lineCountLocal = $poll->getLineCount($resolvedFile, $shellOrPhp);
+											$lineCountLocal = $poll->getLineCount($resolvedFile);
 											//check to see if line is greater than file length
 											$fileData = "Error - File Changed, line no longer in file";
 											if($lineCountLocal >= $currentLine)
 											{
-												$fileData = $poll->tail($resolvedFile, $totalPading, $shellOrPhp, $currentLine, false);
+												$fileData = $poll->readLines($resolvedFile, max(0, $currentLine - 1), $totalPading);
 											}
 										}
 									}
@@ -239,14 +238,15 @@ if(isset($_POST['arrayToUpdate']))
 										$permissions = $core->filePermsDisplay($resolvedFile);
 									}
 
-									$visibleFileName = $originalFileName;
+									$displayPath = html_entity_decode($originalFileName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+									$visibleFileName = $displayPath;
 									if(!empty($sortedFilePathViewAlternativesArray))
 									{
 										foreach($sortedFilePathViewAlternativesArray as $pathToTest)
 										{
-											if(strpos($originalFileName, $pathToTest[0]) !== false)
+											if(strpos($displayPath, $pathToTest[0]) !== false)
 											{
-												$visibleFileName = str_replace($pathToTest[0], $pathToTest[1], $originalFileName);
+												$visibleFileName = str_replace($pathToTest[0], $pathToTest[1], $displayPath);
 												break;
 											}
 										}
