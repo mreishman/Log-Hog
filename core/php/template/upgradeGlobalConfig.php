@@ -109,7 +109,7 @@ $totalUpgradeScripts = floatval($globalConfigVersionToUpgradeTo) - floatval($glo
 	<?php
 	echo "var startVersion = ".$globalConfigVersion.";";
 	echo "var endVersion = ".$globalConfigVersionToUpgradeTo.";";
-	echo "var upgradeConfigUrlToRedirectTo = \"".$core->getCookieRedirect()."\"";
+	echo 'var upgradeConfigUrlToRedirectTo = '.json_encode($core->getCookieRedirect(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE).';';
 	?>
 </script>
 </html>

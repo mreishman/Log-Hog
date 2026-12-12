@@ -602,6 +602,33 @@ file_put_contents($root.'/new/late.log', 'new nested fixture'.chr(10));
         result = self.post(POST_DIR + "checkVersionOfGlobalConfig.php", key, version=1)
         self.assertIs(result, True)
 
+    def test_upgrade_redirects_keep_local_return_path(self):
+        self.complete_setup()
+        local_path = "/settings.php?tab=advanced&id=settingsAdvancedActions"
+        self.request(local_path)
+        templates = (
+            ("upgradeConfig.php", "var upgradeConfigUrlToRedirectTo"),
+            ("upgradeGlobalConfig.php", "var upgradeConfigUrlToRedirectTo"),
+            ("upgradeLayout.php", "var upgradeConfigUrlToRedirectTo"),
+            ("upgradeTheme.php?forceThemeUpdate=1", "window.location.href"),
+        )
+        for template, variable in templates:
+            with self.subTest(template=template):
+                path = "/core/php/template/" + template
+                pattern = re.escape(variable) + r' = ("[^"]*");'
+                _, page = self.request(path)
+                encoded = re.search(pattern, page)[1]
+                self.assertEqual(json.loads(encoded), local_path)
+                self.assertIn(r"\u0026", encoded)
+
+                request = urllib.request.Request(self.base_url + path, headers={
+                    "Cookie": "locationRedirectLogHogUpgrade=https%3A%2F%2Fexample.invalid%2F",
+                    "Referer": "https://example.invalid/",
+                })
+                with urllib.request.urlopen(request, timeout=3) as response:
+                    page = response.read().decode()
+                self.assertEqual(json.loads(re.search(pattern, page)[1]), "../../../")
+
     def test_legacy_profile_migration(self):
         self.complete_setup()
         self.php("""<?php
