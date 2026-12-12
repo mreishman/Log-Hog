@@ -38,29 +38,9 @@ class poll
 		return $response;
 	}
 
-	public function getFileSize($filename, $shellOrPhp)
+	public function getFileSize($filename)
 	{
-		$sof = $this->getFileSizeInner($filename, $shellOrPhp);
-		return htmlentities($sof);
-	}
-
-	private function getFileSizeInner($fileName, $shellOrPhp)
-	{
-		if($shellOrPhp === "phpPreferred" || $shellOrPhp ===  "phpOnly")
-		{
-			$fileSize = filesize($fileName);
-			if(($fileSize === 0 || $fileSize === null) && $shellOrPhp === "phpPreferred")
-			{
-				$fileSize = shell_exec('wc -c < ' . escapeshellarg($fileName));
-			}
-			return $fileSize;
-		}
-		$fileSize = shell_exec('wc -c < ' . escapeshellarg($fileName));
-		if(($fileSize === 0 || $fileSize === null) && $shellOrPhp === "shellPreferred")
-		{
-			$fileSize = filesize($fileName);
-		}
-		return $fileSize;
+		return (string) @filesize($filename);
 	}
 
 	public function convertToSize($TrimSize, $logSizeLimit)
@@ -81,237 +61,132 @@ class poll
 		return $logSizeLimit * 1000;
 	}
 
-	public function trimLogLine($filename, $logSizeLimit, $logTrimMacBSD, $buffer, $shellOrPhp, $showErrorPhpFileOpen)
+	public function trimLogLine($filename, $logSizeLimit, $buffer, $showErrorPhpFileOpen)
 	{
-		$lineCount = $this->getLineCount($filename, $shellOrPhp);
-		if($lineCount > ($logSizeLimit+$buffer))
+		$lineCount = $this->getLineCount($filename);
+		if ($lineCount > $logSizeLimit + $buffer)
 		{
-			$this->trimLogInner($logTrimMacBSD,$filename,($lineCount - $logSizeLimit), $shellOrPhp, $showErrorPhpFileOpen);
+			$this->trimLogPhp($filename, $lineCount - $logSizeLimit, $showErrorPhpFileOpen);
 		}
 	}
 
-	public function trimLogSize($filename, $logSizeLimit,$logTrimMacBSD,$buffer, $shellOrPhp, $showErrorPhpFileOpen)
+	public function trimLogSize($filename, $logSizeLimit, $buffer, $showErrorPhpFileOpen)
 	{
-		$maxForLoop = 0;
-		$trimFileBool = true;
-		while ($trimFileBool && $maxForLoop < 5)
+		for ($attempt = 0; $attempt < 5; $attempt++)
 		{
-			$filesizeForFile = $this->getFileSizeInner($filename, $shellOrPhp);
-			if($filesizeForFile > $logSizeLimit+$buffer)
+			clearstatcache(true, $filename);
+			$size = @filesize($filename);
+			if ($size === false || $size <= $logSizeLimit + $buffer)
 			{
-				$numOfLinesToRemoveTo = 2;
-				if($filesizeForFile > (2*$logSizeLimit) && $maxForLoop < 2)
-				{
-					$lineCountForFile = $this->getLineCount($filename, $shellOrPhp);
-					$numOfLinesAllowed = 2*($logSizeLimit/($filesizeForFile/$lineCountForFile));
-					$numOfLinesToRemoveTo = round($lineCountForFile - $numOfLinesAllowed);
-				}
-
-				$this->trimLogInner($logTrimMacBSD,$filename,$numOfLinesToRemoveTo, $shellOrPhp, $showErrorPhpFileOpen);
+				break;
 			}
-			else
+			$remove = 2;
+			if ($size > 2 * $logSizeLimit && $attempt < 2)
 			{
-				$trimFileBool = false;
+				$lineCount = $this->getLineCount($filename);
+				$remove = max(0, (int) round($lineCount * (1 - 2 * $logSizeLimit / $size)));
 			}
-			$maxForLoop++;
-		}
-	}
-
-	private function trimLogInner($logTrimMacBSD, $filename, $lineEnd, $shellOrPhp, $showErrorPhpFileOpen)
-	{
-		if($shellOrPhp === "phpPreferred" || $shellOrPhp ===  "phpOnly")
-		{
-			try
+			if (!$this->trimLogPhp($filename, $remove, $showErrorPhpFileOpen))
 			{
-				$this->trimLogPhp($filename,$lineEnd, $showErrorPhpFileOpen);
-				return;
+				break;
 			}
-			catch (Exception $e)
-			{
-				if($shellOrPhp === "phpPreferred")
-				{
-					try
-					{
-						$this->trimLogShell($logTrimMacBSD,$filename,$lineEnd);
-					}
-					catch (Exception $e){}
-					return;
-				}
-			}
-		}
-		try
-		{
-			$this->trimLogShell($logTrimMacBSD,$filename,$lineEnd);
-			return;
-		}
-		catch (Exception $e)
-		{
-			try
-			{
-				$this->trimLogPhp($filename,$lineEnd, $showErrorPhpFileOpen);
-			}
-			catch (Exception $e){}
-			return;
 		}
 	}
 
 	private function trimLogPhp($filename, $lineEnd, $showErrorPhpFileOpen)
 	{
-		if($showErrorPhpFileOpen === "false")
+		$file = $showErrorPhpFileOpen === "false" ? @fopen($filename, 'r+b') : fopen($filename, 'r+b');
+		if ($file === false)
 		{
-			$lines = @file($filename);
+			return false;
 		}
-		else
+		try
 		{
-			$lines = file($filename);
+			if (!flock($file, LOCK_EX) || ($firstLine = fgets($file)) === false)
+			{
+				return false;
+			}
+			// Keep the first line and separator used by PHP log trimming.
+			for ($skipped = 0; $skipped <= $lineEnd && fgets($file) !== false; $skipped++)
+			{
+			}
+			$remaining = stream_get_contents($file);
+			if ($remaining === false || !rewind($file))
+			{
+				return false;
+			}
+			$content = $firstLine."\n".$remaining;
+			return fwrite($file, $content) === strlen($content) && ftruncate($file, strlen($content));
 		}
-		$first_line = $lines[0];
-		$lines = array_slice($lines, $lineEnd + 2);
-		$lines = array_merge(array($first_line, "\n"), $lines);
-		$file = false;
-		if($showErrorPhpFileOpen === "false")
+		finally
 		{
-			$file = @fopen($filename, "w");
-		}
-		else
-		{
-			$file = fopen($filename, "w");
-		}
-		if(gettype($file) !== "boolean")
-		{
-			fwrite($file, implode("", $lines));
 			fclose($file);
 		}
 	}
 
-	private function trimLogShell($logTrimMacBSD, $filename, $lineEnd)
+	public function tailWithGrep($filename, $sliceSize, $filter)
 	{
-		if($logTrimMacBSD == "true")
+		$file = @fopen($filename, "rb");
+		if ($file === false)
 		{
-			shell_exec('sed -i '.escapeshellarg($filename).' '.escapeshellarg('1,'.(int)$lineEnd.'d').' '.escapeshellarg($filename));
+			return "Error - Maybe insufficient access to read file?";
 		}
-		else
+		$matches = new SplQueue();
+		while (($line = fgets($file)) !== false)
 		{
-			shell_exec('sed -i '.escapeshellarg('1,'.(int)$lineEnd.'d').' '.escapeshellarg($filename));
+			if (str_contains($line, $filter))
+			{
+				$matches->enqueue(rtrim($line, "\r\n"));
+				if ($matches->count() > $sliceSize)
+				{
+					$matches->dequeue();
+				}
+			}
 		}
+		fclose($file);
+		return implode("\n", iterator_to_array($matches, false));
 	}
 
-	public function tailWithGrep($filename, $sliceSize, $shellOrPhp, $whatGrepFor)
+	public function tail($filename, $sliceSize)
 	{
-		$start = 0;
-		$total = $this->getLineCount($filename, $shellOrPhp);
-		$inLoop = true;
-		$data = array();
-		while ($inLoop)
-		{
-			$innerSlice = $sliceSize;
-			if($start + $sliceSize > $total)
-			{
-				//last chance?
-				$innerSlice = $total - $start;
-			}
-
-			if($shellOrPhp === "phpPreferred" || $shellOrPhp ===  "phpOnly")
-			{
-				$return = trim($this->tailCustom($filename, $innerSlice, true, $start));
-			}
-			else
-			{
-				$return = trim(shell_exec('sed -n '.escapeshellarg((int)$start.','.($start+$innerSlice).'p').' < '.escapeshellarg($filename)));
-			}
-
-			if(($return === "" || is_null($return)) && ($shellOrPhp === "shellPreferred" || $shellOrPhp === "phpPreferred"))
-			{
-				if($shellOrPhp === "phpPreferred")
-				{
-					$return = trim(shell_exec('sed -n '.escapeshellarg((int)$start.','.($start+$innerSlice).'p').' < '.escapeshellarg($filename)));
-				}
-				else
-				{
-					$return = trim($this->tailCustom($filename, $innerSlice, true, $start));
-				}
-			}
-
-			if($return === "" || is_null($return))
-			{
-				return "Error - Maybe insufficient access to read file?";
-			}
-			$lines = explode("\n", $return);
-			foreach ($lines as $line)
-			{
-				if(strpos($line, $whatGrepFor) > -1)
-				{
-					array_push($data, $line);
-				}
-			}
-			if(count(explode("\n", $data)) >= $sliceSize)
-			{
-				$inLoop = false;
-			}
-			$start += $sliceSize;
-		}
-		//possibly need to remove last \n from string?
-		return implode("\n", $data);
+		$data = $this->tailCustom($filename, max(1, (int) $sliceSize));
+		return $data === false || $data === "" ? "Error - Maybe insufficient access to read file?" : $data;
 	}
 
-	public function tail($filename, $sliceSize, $shellOrPhp, $start = 0, $trim = true)
+	public function readLines($filename, int $start, int $count)
 	{
-		if($shellOrPhp === "phpPreferred" || $shellOrPhp ===  "phpOnly")
+		$file = @fopen($filename, "rb");
+		if ($file === false)
 		{
-			$data = $this->tailCustom($filename, $sliceSize, true, $start);
+			return "Error - Maybe insufficient access to read file?";
 		}
-		else
+		$output = '';
+		for ($index = 0; $index < $start + $count && ($line = fgets($file)) !== false; $index++)
 		{
-			$data = shell_exec('sed -n '.escapeshellarg((int)$start.','.($start+$sliceSize).'p').' < '.escapeshellarg($filename));
-		}
-		if($trim)
-		{
-			$data = trim($data);
-		}
-
-		if(($data === "" || is_null($data)))
-		{
-			if($shellOrPhp === "phpPreferred")
+			if ($index >= $start)
 			{
-				$data = shell_exec('sed -n '.escapeshellarg((int)$start.','.($start+$sliceSize).'p').' < '.escapeshellarg($filename));
-			}
-			elseif($shellOrPhp === "shellPreferred")
-			{
-				$data = $this->tailCustom($filename, $sliceSize, true, $start);
-			}
-			if($trim)
-			{
-				$data = trim($data);
-			}
-
-			if($data === "" || is_null($data))
-			{
-				$data = "Error - Maybe insufficient access to read file?";
+				$output .= $line;
 			}
 		}
-		return $data;
+		fclose($file);
+		return $output;
 	}
 
 
 	/**
-	 * Even more slightly modified, added start line for logic
 	 * Slightly modified version of http://www.geekality.net/2011/05/28/php-tail-tackling-large-files/
 	 * @author Torleif Berger, Lorenzo Stanco
 	 * @link http://stackoverflow.com/a/15025877/995958
 	 * @license http://creativecommons.org/licenses/by/3.0/
 	 */
-	private function tailCustom($filepath, $lines = 1, $adaptive = true, $startLine = 0)
+	private function tailCustom($filepath, $lines = 1)
 	{
 		$fileOpened = @fopen($filepath, "rb");
 		if($fileOpened === false)
 		{
 			return false;
 		}
-		$buffer = 4096;
-		if($adaptive)
-		{
-			$buffer = ($lines < 2 ? 64 : ($lines < 10 ? 512 : 4096));
-		}
+		$buffer = $lines < 2 ? 64 : ($lines < 10 ? 512 : 4096);
 
 		fseek($fileOpened, -1, SEEK_END);
 		if(fread($fileOpened, 1) != "\n")
@@ -325,15 +200,14 @@ class poll
 		{
 			$seek = min(ftell($fileOpened), $buffer);
 			fseek($fileOpened, -$seek, SEEK_CUR);
-			if($startLine <= 0)
+			$chunk = fread($fileOpened, $seek);
+			if ($chunk === false || $chunk === '')
 			{
-				$output = ($chunk = fread($fileOpened, $seek)) . $output;
-				$lines -= substr_count($chunk, "\n");
+				fclose($fileOpened);
+				return false;
 			}
-			else
-			{
-				$startLine--;
-			}
+			$output = $chunk.$output;
+			$lines -= substr_count($chunk, "\n");
 			fseek($fileOpened, -strlen($chunk), SEEK_CUR);
 		}
 		while ($lines++ < 0)
@@ -344,57 +218,19 @@ class poll
 		return trim($output);
 	}
 
-	public function getLineCount($fileName, $shellOrPhp)
+	public function getLineCount($filename)
 	{
-		$linesBase = 0;
-		if($shellOrPhp === "phpPreferred" || $shellOrPhp ===  "phpOnly")
-		{
-			$linesBase = $this->getLineCountPhp($fileName);
-		    if($linesBase === 0 || $linesBase === null)
-		    {
-		    	if($shellOrPhp === "phpPreferred")
-		    	{
-					$linesBase = shell_exec('wc -l < '.escapeshellarg($fileName));
-		    	}
-		    }
-		    if($linesBase !== 0 || $linesBase !== null)
-		    {
-		    	return $linesBase;
-		    }
-		    return 0;
-		}
-		$linesBase = shell_exec('wc -l < '.escapeshellarg($fileName));
-		if($linesBase === 0 || $linesBase === null)
-		{
-			if($shellOrPhp === "shellPreferred")
-	    	{
-	    		$linesBase = $this->getLineCountPhp($fileName);
-	    	}
-		}
-		if($linesBase !== 0 || $linesBase !== null)
-	    {
-	    	return $linesBase;
-	    }
-		return 0;
-	}
-
-	private function getLineCountPhp($fileName)
-	{
-		$linecount = 0;
-		if(!file_exists($fileName))
+		$file = @fopen($filename, "rb");
+		if ($file === false)
 		{
 			return 0;
 		}
-		if(!is_readable($fileName))
+		$count = 0;
+		while (($chunk = fread($file, 8192)) !== false && $chunk !== '')
 		{
-			return 0;
+			$count += substr_count($chunk, "\n");
 		}
-		$handle = fopen($fileName, "r");
-		while(!feof($handle))
-		{
-			$linecount += substr_count(fread($handle, 8192), "\n");
-		}
-		fclose($handle);
-		return $linecount;
+		fclose($file);
+		return $count;
 	}
 }

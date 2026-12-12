@@ -583,29 +583,6 @@ $defaultConfigMoreData = array(
 					"type"								=>	"number"
 				)
 			),
-			10									=> array(
-				"info"								=>	"Use shell or php for reading logs and files",
-				"type"								=>	"single",
-				"var"								=>	array(
-					"key"								=>	"shellOrPhp",
-					"name"								=>	"Poll function preference",
-					"options"							=>	array(
-						0 									=> array(
-							"value" 							=> "shellPreferred",
-							"name" 								=> "Shell Preferred"),
-						1 									=> array(
-							"value" 							=> "phpPreferred",
-							"name" 								=> "Php Preferred"),
-						2 									=> array(
-							"value" 							=> "shellOnly",
-							"name" 								=> "Shell Only"),
-						3 									=> array(
-							"value" 							=> "phpOnly",
-							"name" 								=> "Php Only"),
-					),
-					"type"								=>	"dropdown"
-				)
-			),
 			11									=>	array(
 				"type"								=>	"single",
 				"var"								=>	array(
@@ -1558,15 +1535,6 @@ $defaultConfigMoreData = array(
 							"key"								=>	"buffer",
 							"name"								=>	"Buffer Size",
 							"type"								=>	"number"
-						)
-					),
-					3									=> array(
-						"type"								=>	"single",
-						"var"								=>	array(
-							"key"								=>	"logTrimMacBSD",
-							"name"								=>	"Use Mac/Free BSD Command",
-							"options"							=>	$trueFalsVars,
-							"type"								=>	"dropdown"
 						)
 					),
 					4									=> array(

@@ -35,8 +35,8 @@ class core
 
 	public function echoErrorJavaScript($urlPath, $mainMessage, $errorNumber)
 	{
-		$urlPath = $urlPath."error.php?error=".$errorNumber."&page=".$mainMessage;
-		echo "<script type=\"text/javascript\"> window.location.href = '".$urlPath."'; </script>";
+		$urlPath .= 'error.php?'.http_build_query(['error' => $errorNumber, 'page' => $mainMessage]);
+		echo '<script>window.location.href = '.json_encode($urlPath, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).';</script>';
 		exit();
 	}
 
@@ -49,52 +49,39 @@ class core
 
 	public function getCookieRedirect()
 	{
-		$urlRedirectValue = "";
-		if(isset($_COOKIE["locationRedirectLogHogUpgrade"]) && $_COOKIE["locationRedirectLogHogUpgrade"] !== "")
-		{
-			$urlRedirectValue =  $_COOKIE["locationRedirectLogHogUpgrade"];
-		}
-		if($urlRedirectValue !== null && $urlRedirectValue !== "" && strpos($urlRedirectValue, "settingsSaveAjax") === false)
-		{
-			return $urlRedirectValue;
-		}
-		if(isset($_SERVER['HTTP_REFERER']))
-		{
-			return $_SERVER['HTTP_REFERER'];
-		}
-
-		$baseUrl = "";
-		$count = 0;
-		while ($count < 20)
-		{
-			$baseUrl .= "../";
-			$count++;
-			if(is_dir($baseUrl."Log-Hog") || is_dir($baseUrl."loghog"))
-			{
-				break;
-			}
-		}
-		$baseRedirect = (isset($_SERVER['HTTPS']) ? "https" : "http") . "://$_SERVER[HTTP_HOST]/";
-		if($count < 20)
-		{
-			return $baseRedirect . (is_dir($baseUrl."Log-Hog/") ? "Log-Hog/" : "loghog/");
-		}
-		return $baseRedirect . "Log-Hog/";
-
+		$path = $_COOKIE["locationRedirectLogHogUpgrade"] ?? null;
+		return $this->isLocalUpgradePath($path) ? $path : "../../../";
 	}
 
-	public function setCookieRedirect($customUrl = null)
+	public function setCookieRedirect()
 	{
-		$actual_link = (isset($_SERVER['HTTPS']) ? "https" : "http") . "://$_SERVER[HTTP_HOST]$_SERVER[REQUEST_URI]";
-		if($customUrl !== null)
+		$path = $_SERVER['REQUEST_URI'] ?? null;
+		if (!$this->isLocalUpgradePath($path))
 		{
-			$actual_link = $customUrl;
+			return;
 		}
-		if(isset($_COOKIE["locationRedirectLogHogUpgrade"]))
+		// Share the return destination across the app's setup and upgrade directories.
+		$depth = 1 + substr_count($this->baseURL(), '../');
+		$appPath = rtrim(dirname($_SERVER['SCRIPT_NAME'], $depth), '/').'/';
+		setcookie("locationRedirectLogHogUpgrade", $path, [
+			'expires' => time() + 3600,
+			'path' => $appPath,
+			'httponly' => true,
+			'samesite' => 'Lax',
+			'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+		]);
+	}
+
+	private function isLocalUpgradePath($path): bool
+	{
+		if (!is_string($path) || !str_starts_with($path, '/') || str_contains($path, '\\')
+			|| preg_match('/[\x00-\x20\x7f]/', $path))
 		{
-			unset($_COOKIE["locationRedirectLogHogUpgrade"]);
+			return false;
 		}
-		setcookie("locationRedirectLogHogUpgrade",$actual_link, time()+3600);
+		$decodedPath = rawurldecode(substr($path, 0, strcspn($path, '?#')));
+		return !str_starts_with($decodedPath, '//') && !str_contains($decodedPath, '\\')
+			&& !preg_match('/[\x00-\x1f\x7f]/', $decodedPath);
 	}
 
 	public function filePermsDisplay($key)

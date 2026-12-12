@@ -58,7 +58,11 @@ require_once('../core/php/loadVars.php');
 $(document).ready(function()
 {
 	loadImgFromData("mainMenuImage");
-	showAboutTab("<?php echo $_GET['pageType'] ?? "about"; ?>");
+	<?php
+	$pageType = $_GET['pageType'] ?? 'about';
+	$pageType = in_array($pageType, ['about', 'changelog', 'whatsNew'], true) ? $pageType : 'about';
+	?>
+	showAboutTab(<?php echo json_encode($pageType, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
 });
 
 </script>

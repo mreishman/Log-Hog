@@ -154,7 +154,7 @@ if((strval($baseFileVersion) === strval($oldFileVersion)) && (file_exists("../..
 
 	function redirectToLocationFromUpgradeTheme()
 	{
-		window.location.href = "<?php echo $core->getCookieRedirect(); ?>";
+		window.location.href = <?php echo json_encode($core->getCookieRedirect(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE); ?>;
 	}
 </script>
 </html>

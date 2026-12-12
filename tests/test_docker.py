@@ -211,7 +211,7 @@ file_put_contents($root.'/empty.log', '');
         fields = {"watchListKey1" + name: value for name, value in folder.items()}
         self.assertIs(self.post(
             POST_DIR + "settingsSaveAjax.php", key, numberOfRows="1",
-            watchListKey1="Example folder", shellOrPhp="phpOnly", logTrimOn="false",
+            watchListKey1="Example folder", logTrimOn="false",
             filterContentLinePadding="0", **fields,
         ), True)
 
@@ -367,6 +367,8 @@ file_put_contents($dir.'BackupExpression.php', '<?php $logData = "one" . "two";'
         ), True)
         self.assertIs(self.post(POST_DIR + "copyImagesToNewTheme.php", key, themeNumber="1"), True)
         assets = self.post(endpoint, key, action="verifyFileIsThere", path=theme + "/img/Gear.png", isThere="true")
+        self.assertIn('href="../../local/Themes/Custom-Theme-1/template/theme.css?',
+                      self.request("/core/Themes/example.php?type=Custom-Theme-1")[1])
         self.assertIs(self.post(endpoint, key, action="deleteTheme", path=theme), True)
         self.assertIs(self.post(endpoint, key, action="verifyDirIsThere", path=theme), False)
         self.assertIs(assets, True)
@@ -380,6 +382,27 @@ file_put_contents($dir.'BackupExpression.php', '<?php $logData = "one" . "two";'
                 self.assertIn(marker, self.request(path)[1])
         for endpoint in ("pollCheck.php", "clearLog.php", "settingsSaveAjax.php", "customThemeFiles.php"):
             self.assertEqual(self.post(POST_DIR + endpoint, "wrong-key"), {"error": 18})
+
+    def test_page_query_values_are_validated_or_rendered_as_text(self):
+        self.complete_setup()
+        label = '<em>Example "label"</em>'
+        cases = (
+            ("/settings.php", {"tab": label, "id": label}, 'var openTabClass = "main";'),
+            ("/settings.php", {"tab": "advanced", "id[]": "settingsAdvancedActions"}, 'var openTabId = "";'),
+            ("/settings/about.php", {"pageType": label}, 'showAboutTab("about");'),
+            ("/error.php", {"error[]": "42", "page": label}, '&lt;em&gt;Example &quot;label&quot;&lt;/em&gt;'),
+            ("/core/Themes/example.php", {"type": label}, 'href="./Default/template/theme.css?'),
+        )
+        for path, fields, expected in cases:
+            with self.subTest(path=path, fields=fields):
+                page = self.request(path + "?" + urllib.parse.urlencode(fields))[1]
+                self.assertIn(expected, page)
+                self.assertNotIn(label, page)
+        self.assertIn('var openTabId = "settingsAdvancedActions";',
+                      self.request("/settings.php?tab=advanced&id=settingsAdvancedActions")[1])
+        self.assertIn('showAboutTab("changelog");', self.request("/settings/about.php?pageType=changelog")[1])
+        self.assertIn('href="./Ocean/template/theme.css?',
+                      self.request("/core/Themes/example.php?type=Ocean")[1])
 
     def test_dashboard_in_chrome(self):
         key = self.complete_setup()
@@ -525,18 +548,9 @@ file_put_contents($file, json_encode($config));
         fields = {f"arrayToUpdate[{web}][ExcludeTrim]": "true",
                   f"arrayToUpdate[{web}][GrepFilter]": "WARN",
                   f"arrayToUpdate[{web}][sliceSize]": "20"}
-        try:
-            filtered = self.post(POST_DIR + "poll.php", key, **fields)[web]["log"]
-        except urllib.error.HTTPError as error:
-            error.close()
-            if error.code == 500 and 'explode(): Argument #2 ($string) must be of type string, array given' in self.container_logs():
-                self.skipTest("Known bug LH-006: per-watch grep returns HTTP 500 on an array-to-string type error")
-            raise
+        filtered = self.post(POST_DIR + "poll.php", key, **fields)[web]["log"]
         self.assertIn("WARN queue slowdown", filtered)
         self.assertNotIn("INFO dashboard request", filtered)
-
-    def container_logs(self):
-        return subprocess.check_output(["docker", "logs", self.name], text=True, stderr=subprocess.STDOUT, timeout=15)
 
     def test_module_switches_in_chrome(self):
         key = self.complete_setup()
@@ -588,6 +602,33 @@ file_put_contents($root.'/new/late.log', 'new nested fixture'.chr(10));
         result = self.post(POST_DIR + "checkVersionOfGlobalConfig.php", key, version=1)
         self.assertIs(result, True)
 
+    def test_upgrade_redirects_keep_local_return_path(self):
+        self.complete_setup()
+        local_path = "/settings.php?tab=advanced&id=settingsAdvancedActions"
+        self.request(local_path)
+        templates = (
+            ("upgradeConfig.php", "var upgradeConfigUrlToRedirectTo"),
+            ("upgradeGlobalConfig.php", "var upgradeConfigUrlToRedirectTo"),
+            ("upgradeLayout.php", "var upgradeConfigUrlToRedirectTo"),
+            ("upgradeTheme.php?forceThemeUpdate=1", "window.location.href"),
+        )
+        for template, variable in templates:
+            with self.subTest(template=template):
+                path = "/core/php/template/" + template
+                pattern = re.escape(variable) + r' = ("[^"]*");'
+                _, page = self.request(path)
+                encoded = re.search(pattern, page)[1]
+                self.assertEqual(json.loads(encoded), local_path)
+                self.assertIn(r"\u0026", encoded)
+
+                request = urllib.request.Request(self.base_url + path, headers={
+                    "Cookie": "locationRedirectLogHogUpgrade=https%3A%2F%2Fexample.invalid%2F",
+                    "Referer": "https://example.invalid/",
+                })
+                with urllib.request.urlopen(request, timeout=3) as response:
+                    page = response.read().decode()
+                self.assertEqual(json.loads(re.search(pattern, page)[1]), "../../../")
+
     def test_legacy_profile_migration(self):
         self.complete_setup()
         self.php("""<?php
@@ -638,16 +679,23 @@ try {
                     self.assertEqual(error.exception.code, status)
 
 
-class ShellModeTests(unittest.TestCase):
-    def test_shell_mode_can_measure_paths_containing_spaces(self):
+class NativeLogReaderTests(unittest.TestCase):
+    def test_reads_and_trims_without_shell_functions(self):
         actual = docker(
-            "run", "--rm", "-i", IMAGE, "php",
+            "run", "--rm", "-i", IMAGE, "php", "-d", "disable_functions=shell_exec,exec,system,passthru,proc_open,popen",
             input_text="""<?php
 require 'core/php/class/core.php';
 require 'core/php/class/poll.php';
 $path = '/tmp/sample log.log';
-file_put_contents($path, 'sample');
-echo (new poll())->getFileSize($path, 'shellOnly');
+file_put_contents($path, implode(chr(10), ['header', 'first', 'second', 'third', 'last', '']));
+$poll = new poll();
+$result = [
+    $poll->getFileSize($path), $poll->getLineCount($path),
+    $poll->tail($path, 2), $poll->readLines($path, 2, 1),
+];
+$poll->trimLogLine($path, 3, 0, 'false');
+$result[] = file_get_contents($path);
+echo json_encode($result);
 """,
         )
-        self.assertEqual(actual, "6")
+        self.assertEqual(json.loads(actual), ["31", 5, "third\nlast", "second\n", "header\n\nlast\n"])

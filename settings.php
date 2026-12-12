@@ -61,11 +61,25 @@ require_once('core/php/loadVars.php');
 		</div>
 	</div>
 </body>
+<?php
+$tab = $_GET['tab'] ?? 'main';
+$tab = is_string($tab) && !empty($fullScreenMenuGroups[$tab]['display']) ? $tab : 'main';
+$requestedId = $_GET['id'] ?? '';
+$tabId = '';
+foreach ($fullScreenMenuGroups[$tab]['menu_items'] as $item)
+{
+	if ($item['menu']['display'] && $item['menu']['id'] === $requestedId)
+	{
+		$tabId = $requestedId;
+		break;
+	}
+}
+?>
 <script type="text/javascript">
 var logTrimType = "<?php echo $logTrimType; ?>";
 var saveButtonAlwaysVisible = "<?php echo $saveButtonAlwaysVisible; ?>";
-var openTabClass = "<?php echo $_GET["tab"] ?? "main"; ?>";
-var openTabId = "<?php echo $_GET["id"] ?? ""; ?>";
+var openTabClass = <?php echo json_encode($tab, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+var openTabId = <?php echo json_encode($tabId, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 </script>
 <?php $core->getScripts(array(
 	array(
