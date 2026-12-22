@@ -40,11 +40,6 @@ class core
 		exit();
 	}
 
-	public function logWindowLayout($layout): ?string
-	{
-		return is_string($layout) && preg_match('/\A[1-3]x[1-3]\z/', $layout) ? $layout : null;
-	}
-
 	public function loadCSS($base, $baseUrl, $version)
 	{
 		$stringToReturn = "<link rel=\"stylesheet\" type=\"text/css\" href=\"".$baseUrl."template/theme.css?v=".$version."\">";
