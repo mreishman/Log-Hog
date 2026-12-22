@@ -138,25 +138,10 @@
 <span id="sideBarMultiLogSettings" <?php if(in_array('enableMultiLog', $arrayOfDisabledModules)):?> style="display: none;" <?php endif; ?>>
 	<h3 class="addBorderBottom" >Multi-Log</h3>
 	Log Layout
-	<?php $arrayOfwindowConfigOptionsLocal = array();
-	for ($i=0; $i < 3; $i++)
-	{
-		for ($j=0; $j < 3; $j++)
-		{
-			array_push($arrayOfwindowConfigOptionsLocal, "".($i+1)."x".($j+1));
-		}
-	}
-	?>
 	<span class="selectDiv">
 		<select autocomplete="off" id="windowConfig">
 			<?php
-			$currentSessionValue = $windowConfig;
-			if(isset($_COOKIE["windowConfig"]) && $logLoadPrevious === "true")
-			{
-				$cookieData = json_decode($_COOKIE["windowConfig"]);
-				$currentSessionValue = $cookieData;
-			}
-			foreach ($arrayOfwindowConfigOptionsLocal as $value)
+			foreach ($windowLayoutOptions as $value)
 			{
 				$stringToEcho = "<option ";
 				if($value === $currentSessionValue)

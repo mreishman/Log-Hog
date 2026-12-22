@@ -66,18 +66,42 @@ require_once('core/php/defaultIndexHeaderData.php');
 /* USED IN ABOUT PAGE (template/about.php) */
 $otherPageImageModifier = "";
 /* Override window config if multi log is disabled */
-$currentSessionValue = $windowConfig;
-$lastSessionLogArray = "null";
-if(isset($_COOKIE["windowConfig"]) && $logLoadPrevious === "true")
+$windowLayoutOptions = array_column($arrayOfwindowConfigOptions, 'value');
+$currentSessionValue = $core->logWindowLayout($windowConfig) ?? '1x1';
+$lastSessionLogArray = null;
+if($logLoadPrevious === "true" && is_string($_COOKIE["windowConfig"] ?? null))
 {
-	$cookieData = json_decode($_COOKIE["windowConfig"]);
-	$lastSessionLogArray = $_COOKIE["logDisplayArray"];
-	$currentSessionValue = $cookieData;
+	$savedLayout = $core->logWindowLayout(json_decode($_COOKIE["windowConfig"]));
+	if($savedLayout !== null)
+	{
+		$currentSessionValue = $savedLayout;
+		$savedPanes = $_COOKIE["logDisplayArray"] ?? null;
+		$panes = is_string($savedPanes) ? json_decode($savedPanes, true) : null;
+		[$rows, $columns] = explode('x', $savedLayout);
+		if(is_array($panes) && array_is_list($panes) && count($panes) <= $rows * $columns)
+		{
+			$lastSessionLogArray = $panes;
+			foreach($panes as $pane)
+			{
+				if(!is_array($pane) || !array_key_exists('id', $pane)
+					|| ($pane['id'] !== null && !is_string($pane['id']))
+					|| !is_bool($pane['scroll'] ?? null) || !is_bool($pane['pin'] ?? null))
+				{
+					$lastSessionLogArray = null;
+					break;
+				}
+			}
+		}
+	}
 }
 if(in_array('enableMultiLog', $arrayOfDisabledModules))
 {
 	$windowConfig = "1x1";
 	$currentSessionValue = $windowConfig;
+	if($lastSessionLogArray !== null)
+	{
+		$lastSessionLogArray = array_slice($lastSessionLogArray, 0, 1);
+	}
 }
 $windowDisplayConfig = explode("x", $currentSessionValue);
 /* Used for full screen menu */
@@ -109,7 +133,7 @@ $needRefresh = $core->generateImage(
 	<script type="text/javascript">
 		var baseUrl = "<?php echo $baseUrl;?>";
 		var Rightclick_ID_list = [];
-		var lastSessionLogArray = <?php echo $lastSessionLogArray; ?>;
+		var lastSessionLogArray = <?php echo json_encode($lastSessionLogArray, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 	</script>
 	<?php $core->getScripts(
 		array(

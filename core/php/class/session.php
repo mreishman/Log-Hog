@@ -76,14 +76,20 @@ class session extends Core
         }
 
         $globalConfig = settingsData::read($filePath, 'globalConfig');
-        $whitelist = $globalConfig['ipWhitelist'] ?? false;
-        if(!$whitelist) 
+        $whitelist = $globalConfig['ipWhitelist'] ?? '';
+        if($whitelist === '')
         {
             return true;
         }
 
-        $ipFoundInWhitelist = false;
-        $yourIp = explode(".", $_SERVER['REMOTE_ADDR']);
+        $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? null;
+        if(!is_string($remoteAddress) || filter_var($remoteAddress, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false)
+        {
+            http_response_code(403);
+            die('Forbidden');
+        }
+
+        $yourIp = explode(".", $remoteAddress);
         $ips = explode(",", $whitelist);
         foreach($ips as $ip)
         {
@@ -104,19 +110,14 @@ class session extends Core
                 break;
             }
 
-            if($match !== false)
+            if($match)
             {
-                //this ip is in whitelist
-                $ipFoundInWhitelist = true;
-                break;
+                return true;
             }
         }
 
-        if(!$ipFoundInWhitelist)
-        {
-            header('HTTP/1.0 403 Forbidden');
-            die('Forbidden');
-        }
+        http_response_code(403);
+        die('Forbidden');
     }
 
 

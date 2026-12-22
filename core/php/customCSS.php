@@ -21,18 +21,21 @@ $globalConfig = settingsData::read($baseURLToMain.'local/conf/globalConfig.json'
 $defaultGlobalConfig = settingsData::defaults('globalConfig');
 require_once($baseURLToMain.'core/php/configStatic.php');
 require_once($baseURLToMain.'core/php/loadVars.php');
-$currentSessionValue = $windowConfig;
-if(isset($_COOKIE["windowConfig"]) && $logLoadPrevious === "true")
+if(!isset($windowDisplayConfig))
 {
-	$cookieData = json_decode($_COOKIE["windowConfig"]);
-	$currentSessionValue = $cookieData;
+	$currentSessionValue = $core->logWindowLayout($windowConfig) ?? '1x1';
+	$savedWindowConfig = $_COOKIE["windowConfig"] ?? null;
+	if($logLoadPrevious === "true" && is_string($savedWindowConfig))
+	{
+		$currentSessionValue = $core->logWindowLayout(json_decode($savedWindowConfig)) ?? $currentSessionValue;
+	}
+	if(in_array('enableMultiLog', $arrayOfDisabledModules))
+	{
+		$windowConfig = "1x1";
+		$currentSessionValue = $windowConfig;
+	}
+	$windowDisplayConfig = explode("x", $currentSessionValue);
 }
-if(in_array('enableMultiLog', $arrayOfDisabledModules))
-{
-	$windowConfig = "1x1";
-	$currentSessionValue = $windowConfig;
-}
-$windowDisplayConfig = explode("x", $currentSessionValue);
 
 ?>
 <style type="text/css">
