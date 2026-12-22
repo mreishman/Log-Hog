@@ -83,15 +83,11 @@ try {
     await once(socket, 'open');
     let nextId = 0;
     const pending = new Map();
-    const applicationMessages = [];
     const applicationErrors = [];
     let pollRequests = 0;
     socket.addEventListener('message', event => {
         const message = JSON.parse(event.data);
         pending.get(message.id)?.(message);
-        if (message.method === 'Runtime.consoleAPICalled') {
-            for (const arg of message.params.args) applicationMessages.push(arg.description || arg.value);
-        }
         if (message.method === 'Runtime.exceptionThrown') {
             applicationErrors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
         }
@@ -188,14 +184,7 @@ try {
             return;
         }
 
-        const logTabs = await waitFor(async () => {
-            if (await visible(webLogTab)) return 'present';
-            if (applicationMessages.some(message => String(message).includes('showFileFromFilter is not defined'))) {
-                return 'LH-007';
-            }
-            return false;
-        }, 'log tabs or the known error when Filters is disabled');
-        if (logTabs === 'LH-007') console.log('LH-007: disabled Filters leaves the log tabs missing');
+        await waitFor(() => visible(webLogTab), 'log tabs when Filters is disabled');
         assert.deepEqual(await state(), [...modules].sort());
         assert.deepEqual(await evaluate('[...document.querySelectorAll("#modules select")].map(select => select.value)'),
             modules.map(() => 'false'));

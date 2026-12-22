@@ -1,9 +1,5 @@
 # Known bugs
 
-## LH-007 Log tabs disappear when Filters is disabled
-
-After reloading with Filters disabled, the dashboard can initialize without displaying any log tabs even though the server returns log data. The renderer tries to call `showFileFromFilter()` after the Filters script has been omitted. The Chrome check records this only when it observes the missing-function error.
-
 ## LH-008 Externally removed logs can leave a stale tab
 
 When a log is deleted outside Log-Hog, polling can drop it from the file list while its tab stays visible. The browser test reproduces this for both individual files and files discovered through a folder. It also checks that recreating the file displays the new contents.

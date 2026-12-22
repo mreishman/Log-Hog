@@ -771,6 +771,7 @@ function update(data)
 		var folderNamePrev = "?-1";
 		var folderNameCount = -1;
 		var atLeastOneLogUpdate = false;
+		const filtersDisabled = $.inArray("filterEnabled", JSON.parse(moduleDisabledList)) >= 0;
 		if(($.inArray("oneLogEnable", JSON.parse(moduleDisabledList))) < 0)
 		{
 			folderNameCount++;
@@ -789,7 +790,8 @@ function update(data)
 			shortName = files[i].replace(/.*\//g, "");
 			id = filterIdText(name);
 
-			if(( ($.inArray("filterEnabled", JSON.parse(moduleDisabledList)) < 0) || showFileFromFilter(id, name, shortName, logData)) && (showFileFromGroup(id) || $("#"+id).hasClass("active")))
+			if((filtersDisabled || showFileFromFilter(id, name, shortName, logData))
+				&& (showFileFromGroup(id) || $("#"+id).hasClass("active")))
 			{
 				showFile = true;
 			}
