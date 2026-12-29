@@ -109,11 +109,7 @@ function pollTwo()
 					return;
 				}
 				hideNoticeBarIfThere();
-				if(document.getElementById("noLogToDisplay").style.display !== "none" && (!(data === [] || $.isEmptyObject(data))))
-				{
-					document.getElementById("noLogToDisplay").style.display = "none";
-				}
-				else if(data === "error in file permissions")
+				if(data === "error in file permissions")
 				{
 					clearPollTimer();
 					window.location.href = "error.php?error=550&page=pollCheck.php";
@@ -124,16 +120,12 @@ function pollTwo()
 					showPopup();
 					document.getElementById("popupContentInnerHTMLDiv").innerHTML = "<div class='settingsHeader' >Log-Hog has been updated. Please Refresh</div><br><div style='width:100%;text-align:center;padding-left:10px;padding-right:10px;'>Log-Hog has been updated, and is now on a new version. Please refresh the page.</div><div><div class='link' onclick='location.reload();' style='margin-left:165px; margin-right:50px;margin-top:35px;'>Reload</div></div>";
 				}
-				else if(data === [] || $.isEmptyObject(data))
-				{
-					toggleDisplayOfNoLogs(true);
-					if(firstLoad)
-					{
-						afterPollFunctionComplete();
-					}
-				}
 				else
 				{
+					if(!$.isEmptyObject(data))
+					{
+						document.getElementById("noLogToDisplay").style.display = "none";
+					}
 					fileData = data;
 					if(!firstLoad)
 					{
@@ -169,7 +161,16 @@ function pollTwoPartTwo(data)
 		}
 		t2 = performance.now();
 		filesNew = Object.keys(data);
-		var backupArrayOfDataMain = arrayOfDataMain;
+		const filesOld = Object.keys(arrayOfData1 ?? {});
+		let removedLog = false;
+		for(const path of filesOld)
+		{
+			if(!Object.hasOwn(data, path))
+			{
+				removeLogByName(path);
+				removedLog = true;
+			}
+		}
 
 		var arrayOfDataMainKeys = Object.keys(arrayOfDataMain);
 		var arrayOfDataMainKeysLength = arrayOfDataMainKeys.length;
@@ -221,7 +222,6 @@ function pollTwoPartTwo(data)
 		else
 		{
 			var arrayOfData2 = data;
-			var filesOld = Object.keys(arrayOfData1);
 			for (var updateOldCount = filesNew.length - 1; updateOldCount >= 0; updateOldCount--)
 			{
 				if($.inArray(filterIdText(filesNew[updateOldCount]), logsToHide) !== -1)
@@ -244,15 +244,11 @@ function pollTwoPartTwo(data)
 				addToGroupTab(data[filesNew[updateOldCount]]["Group"]);
 			}
 
-			for (var oldSwapCount = filesOld.length - 1; oldSwapCount >= 0; oldSwapCount--)
-			{
-				if(!(filesNew.indexOf(filesOld[oldSwapCount]) > -1))
-				{
-					//files old file isn't there in new file
-					arrayToUpdate[filesOld[oldSwapCount]] = arrayOfData1[filesOld[oldSwapCount]];
-				}
-			}
 			arrayOfData1 = data;
+		}
+		if(removedLog)
+		{
+			update({});
 		}
 		pollThree(arrayToUpdate);
 	}

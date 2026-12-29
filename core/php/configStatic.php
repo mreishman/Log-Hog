@@ -43,7 +43,7 @@ $configStatic = array(
       'releaseNotes' =>
         '<ul>'
         . '<li>Security<ul><li>Validate saved viewer layouts and safely encode restored log panes before rendering them in the browser.</li><li>Validate client IPv4 addresses before applying whitelist rules and return HTTP 403 for unsupported or invalid addresses when the whitelist is enabled.</li></ul></li>'
-        . '<li>Bug fixes<ul><li>Keep log tabs visible after reloading the dashboard with Filters disabled (LH-007).</li></ul></li>'
+        . '<li>Bug fixes<ul><li>Keep log tabs visible after reloading the dashboard with Filters disabled (LH-007).</li><li>Remove stale tabs when watched logs are deleted outside Log-Hog and show fresh contents when the files return (LH-008).</li></ul></li>'
         . '</ul>',
     ),
     // END CURRENT RELEASE NOTES

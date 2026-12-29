@@ -659,13 +659,11 @@ try {
             mutate('rm "$1"', path);
             await waitFor(() => evaluate(`!Object.hasOwn(arrayOfData1, ${JSON.stringify(path)})`),
                 `${label} log to disappear from polling after removal`);
-            await waitForPolls();
-            if (await visible(id)) {
-                const state = await evaluate(`arrayOfDataMain[${JSON.stringify(path)}]?.log`);
-                assert.ok(state === undefined || state === 'Error - File does not exist',
-                    `${label} missing file still has a cached log payload`);
-                console.log(`LH-008: ${label} missing log keeps a visible tab`);
-            }
+            await waitFor(async () => !await visible(id), `${label} tab to disappear after removal`);
+            assert.equal(await evaluate(`Object.hasOwn(arrayOfDataMain, ${JSON.stringify(path)})`), false,
+                `${label} removed log still has cached contents`);
+            assert.equal(await evaluate(`Object.values(logDisplayArray).some(pane => pane.id === ${JSON.stringify(id)})`),
+                false, `${label} removed log is still assigned to a pane`);
             mutate('printf "%s\\n" "$2" > "$1"', path, `${label} recreated after removal`);
             await readLog(path, `${label} recreated after removal`);
         }

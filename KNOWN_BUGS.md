@@ -1,9 +1,5 @@
 # Known bugs
 
-## LH-008 Externally removed logs can leave a stale tab
-
-When a log is deleted outside Log-Hog, polling can drop it from the file list while its tab stays visible. The browser test reproduces this for both individual files and files discovered through a folder. It also checks that recreating the file displays the new contents.
-
 ## LH-009 Automatic polling can miss same-size replacements
 
 Overwriting a log or rotating it and replacing it with a file of the same byte length can leave the old contents visible. The browser test checks both direct and folder watches and waits through multiple polls with periodic full refresh disabled. It verifies that a manual refresh reads the replacement contents.
